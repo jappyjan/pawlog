@@ -1,8 +1,9 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { clean, requireDog } from "./lib";
 import { completeReminder, scheduleNotification } from "./reminders";
+import { nextOccurrence } from "./schedule";
 
 export const list = query({
   args: { dogId: v.id("dogs") },
@@ -64,6 +65,7 @@ export const create = mutation({
       householdId: dog.householdId,
       active: true,
       endsOn: endsAt !== undefined ? schedule?.endsOn : undefined,
+      endsAt,
     });
     if (schedule) {
       for (const dueAt of dueAts) {
@@ -87,22 +89,64 @@ export const create = mutation({
   },
 });
 
+/** Last day of the course (YYYY-MM-DD) and the absolute ms when it ends, computed on the client in its tz. */
+const courseEnd = v.object({ endsOn: v.string(), endsAt: v.number() });
+
 export const update = mutation({
   args: {
     medicationId: v.id("medications"),
     name: v.string(),
     dosage: v.optional(v.string()),
     notes: v.optional(v.string()),
+    /** null clears the end date (runs indefinitely). */
+    end: v.union(courseEnd, v.null()),
   },
-  handler: async (ctx, { medicationId, ...rest }) => {
+  handler: async (ctx, { medicationId, end, ...rest }) => {
     const med = await ctx.db.get(medicationId);
     if (!med) return;
     await requireDog(ctx, med.dogId);
     const fields = clean(rest);
     if (!fields.name) throw new ConvexError("Name is required");
     await ctx.db.patch(medicationId, fields);
+    const title = `${fields.name}${fields.dosage ? ` (${fields.dosage})` : ""}`;
+    await setCourseEnd(ctx, { ...med, ...fields }, end, title);
   },
 });
+
+/** The dog no longer needs it: end the course now, keeping its history. */
+export const finish = mutation({
+  args: { medicationId: v.id("medications"), end: courseEnd },
+  handler: async (ctx, { medicationId, end }) => {
+    const med = await ctx.db.get(medicationId);
+    if (!med) return;
+    await requireDog(ctx, med.dogId);
+    await setCourseEnd(ctx, med, end);
+  },
+});
+
+/** Moves a course's end and re-fits its reminders: doses after the end are dropped, and a
+ *  finished course whose end moves later picks up again from its next dose. */
+async function setCourseEnd(ctx: MutationCtx, med: Doc<"medications">, end: { endsOn: string; endsAt: number } | null, title?: string) {
+  await ctx.db.patch(med._id, { endsOn: end?.endsOn, endsAt: end?.endsAt });
+  const endsAt = end?.endsAt;
+  const now = Date.now();
+  const reminders = await ctx.db
+    .query("reminders")
+    .withIndex("by_medication", (q) => q.eq("medicationId", med._id))
+    .collect();
+  for (const r of reminders) {
+    let { dueAt, done } = r;
+    // Paused meds stay paused; resuming re-arms them.
+    if (med.active && done) {
+      const next = dueAt > now ? dueAt : nextOccurrence({ ...r, endsAt }, now);
+      if (next !== null) [dueAt, done] = [next, false];
+    }
+    // Past the end, nothing is due any more, not even an overdue dose.
+    if (endsAt !== undefined && (dueAt > endsAt || endsAt <= now)) done = true;
+    await ctx.db.patch(r._id, { endsAt, dueAt, done, ...(title ? { title } : {}) });
+    await scheduleNotification(ctx, r._id);
+  }
+}
 
 /** Stopping a medication pauses its reminders; restarting re-arms them (unless the course has ended). */
 export const setActive = mutation({

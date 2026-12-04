@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ChevronRight, Pause, Play, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, CircleCheck, Pause, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { Link } from "react-router";
 import { api } from "../../convex/_generated/api";
 import { useApp } from "../lib/app";
 import { ago, dayLabel, fmt, startOfLocalDay, time } from "../lib/format";
 import { EventSheet } from "../components/EventSheet";
-import { MedicationSheet } from "../components/MedicationSheet";
+import { MedicationSheet, type Med } from "../components/MedicationSheet";
 import { useToast } from "../components/Toast";
 import { useNow } from "../lib/useNow";
 import type { EventType } from "../lib/events";
@@ -245,7 +245,11 @@ export function Health() {
         </div>
         {meds?.length === 0 && <p className="text-sm text-muted">{t("meds.empty")}</p>}
         <ul className="divide-y divide-line">
-          {meds?.map((m) => <MedRow key={m._id} m={m} />)}
+          {/* Ongoing courses first; finished ones sink to the bottom. */}
+          {meds
+            ?.map((m) => ({ m, ended: courseEnded(m) }))
+            .sort((a, b) => Number(a.ended) - Number(b.ended))
+            .map(({ m, ended }) => <MedRow key={m._id} m={m} ended={ended} />)}
         </ul>
       </section>
 
@@ -279,40 +283,60 @@ export function Health() {
   );
 }
 
-type Med = NonNullable<ReturnType<typeof useQuery<typeof api.medications.list>>>[number];
+/** Courses finished early carry the exact moment; older ones only their last day. */
+const courseEnded = (m: Med) => (m.endsAt !== undefined ? m.endsAt <= Date.now() : !!m.endsOn && m.endsOn < fmt(Date.now(), "yyyy-MM-dd"));
 
-function MedRow({ m }: { m: Med }) {
+function MedRow({ m, ended }: { m: Med; ended: boolean }) {
   const give = useMutation(api.medications.giveDose);
   const setActive = useMutation(api.medications.setActive);
+  const finish = useMutation(api.medications.finish);
   const remove = useMutation(api.medications.remove);
   const toast = useToast();
   const { t } = useTranslation();
-  const now = useNow(60_000);
+  const [editing, setEditing] = useState(false);
+  useNow(60_000); // re-check whether the course has ended
   const next = m.reminders.filter((r) => !r.done).sort((a, b) => a.dueAt - b.dueAt)[0];
-  const ended = !!m.endsOn && m.endsOn < fmt(now, "yyyy-MM-dd");
   return (
-    <li className={`py-3 ${m.active ? "" : "opacity-60"}`}>
+    <li className={`py-3 ${m.active && !ended ? "" : "opacity-60"}`}>
       <div className="flex items-center gap-3">
         <span className="text-xl" aria-hidden>💊</span>
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">{m.name} {m.dosage && <span className="font-normal text-muted">· {m.dosage}</span>}</span>
           <span className="block text-sm text-muted">
             {t("meds.lastGiven", { ago: ago(m.lastDoseAt) })}
-            {m.active && next && <> · {t("meds.next", { when: `${dayLabel(next.dueAt)} ${time(next.dueAt)}` })}</>}
-            {!m.active && ` · ${t("meds.paused")}`}
+            {m.active && !ended && next && <> · {t("meds.next", { when: `${dayLabel(next.dueAt)} ${time(next.dueAt)}` })}</>}
+            {!m.active && !ended && ` · ${t("meds.paused")}`}
             {m.endsOn && ` · ${ended ? t("meds.ended") : t("meds.ends", { date: fmt(new Date(`${m.endsOn}T00:00`), "d MMM yyyy") })}`}
           </span>
           {m.notes && <span className="block text-sm text-muted">{m.notes}</span>}
         </span>
-        {m.active && (
+        {m.active && !ended && (
           <button type="button" className="btn-primary py-2" onClick={() => void give({ medicationId: m._id }).then(() => toast({ text: t("meds.given", { name: m.name }) }))}>
             {t("meds.give")}
           </button>
         )}
       </div>
-      <div className="mt-2 flex gap-2 pl-9">
-        <button type="button" className="chip text-xs" onClick={() => void setActive({ medicationId: m._id, active: !m.active })}>
-          {m.active ? <><Pause className="size-3.5" /> {t("meds.pause")}</> : <><Play className="size-3.5" /> {t("meds.resume")}</>}
+      <div className="mt-2 flex flex-wrap gap-2 pl-9">
+        {!ended && (
+          <>
+            <button type="button" className="chip text-xs" onClick={() => void setActive({ medicationId: m._id, active: !m.active })}>
+              {m.active ? <><Pause className="size-3.5" /> {t("meds.pause")}</> : <><Play className="size-3.5" /> {t("meds.resume")}</>}
+            </button>
+            <button
+              type="button"
+              className="chip text-xs"
+              onClick={() => {
+                if (!confirm(t("meds.finishConfirm", { name: m.name }))) return;
+                const now = Date.now();
+                void finish({ medicationId: m._id, end: { endsOn: fmt(now, "yyyy-MM-dd"), endsAt: now } }).then(() => toast({ text: t("meds.finished", { name: m.name }) }));
+              }}
+            >
+              <CircleCheck className="size-3.5" /> {t("meds.finish")}
+            </button>
+          </>
+        )}
+        <button type="button" className="chip text-xs" onClick={() => setEditing(true)}>
+          <Pencil className="size-3.5" /> {t("common.edit")}
         </button>
         <button
           type="button"
@@ -324,6 +348,7 @@ function MedRow({ m }: { m: Med }) {
           <Trash2 className="size-3.5" /> {t("common.delete")}
         </button>
       </div>
+      <MedicationSheet open={editing} onClose={() => setEditing(false)} med={m} />
     </li>
   );
 }

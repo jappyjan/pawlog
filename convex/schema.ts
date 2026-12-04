@@ -243,6 +243,7 @@ export default defineSchema({
     notes: v.optional(v.string()),
     active: v.boolean(),
     endsOn: v.optional(v.string()), // YYYY-MM-DD, last day of the course (inclusive)
+    endsAt: v.optional(v.number()), // when the course ends (end of endsOn, or the moment it was finished)
   }).index("by_dog", ["dogId"]),
 
   reminders: defineTable({
