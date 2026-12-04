@@ -18,6 +18,7 @@ import { SettingsPage } from "./pages/Settings";
 import { FoodPage } from "./pages/Food";
 
 const Health = lazy(() => import("./pages/Health").then((m) => ({ default: m.Health })));
+const Training = lazy(() => import("./pages/Training").then((m) => ({ default: m.Training })));
 
 function Splash() {
   return (
@@ -56,6 +57,7 @@ function SignedIn() {
           <Route index element={<Today />} />
           <Route path="history" element={<History />} />
           <Route path="health" element={<Suspense fallback={<p className="text-muted">{t("common.loading")}</p>}><Health /></Suspense>} />
+          <Route path="training" element={<Suspense fallback={<p className="text-muted">{t("common.loading")}</p>}><Training /></Suspense>} />
           <Route path="reminders" element={<Reminders />} />
           <Route path="docs" element={<Docs />} />
           <Route path="dog" element={<DogProfile />} />

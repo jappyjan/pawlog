@@ -13,13 +13,7 @@ import { useNow } from "../lib/useNow";
 import type { EventType } from "../lib/events";
 import { stoolMeta, stoolScoreOf, stoolWarning } from "../lib/nutrition";
 import { useTranslation } from "react-i18next";
-
-const tooltipStyle = {
-  contentStyle: { background: "var(--color-card)", border: "1px solid var(--color-line)", borderRadius: 12, color: "var(--color-ink)", fontSize: 13 },
-  labelStyle: { color: "var(--color-muted)" },
-  cursor: { fill: "var(--color-line)", opacity: 0.5, stroke: "var(--color-line)" },
-};
-const axis = { stroke: "var(--color-muted)", fontSize: 11, tickLine: false, axisLine: false };
+import { axis, tooltipStyle } from "../lib/chart";
 
 export function Health() {
   const { dog } = useApp();
@@ -150,6 +144,16 @@ export function Health() {
           </ResponsiveContainer>
         </div>
       </section>
+
+      {/* Training */}
+      <Link to="/training" className="card flex items-center gap-3 p-4">
+        <span className="text-2xl" aria-hidden>🎓</span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold">{t("training.title")}</span>
+          <span className="block text-sm text-muted">{t("training.linkSub", { name: dog.name })}</span>
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-muted" />
+      </Link>
 
       {/* Food & calories */}
       <section className="card p-4">

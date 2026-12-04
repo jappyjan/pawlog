@@ -96,6 +96,7 @@ const SERVER_ERRORS: Record<string, keyof typeof import("../i18n/en").en.errors.
   "Routine not found": "notFound",
   "Reminder not found": "notFound",
   "Document not found": "notFound",
+  "Command not found": "notFound",
   "Pick a file first": "pickFile",
   "Too many files": "tooManyFiles",
   "Name is required": "nameRequired",

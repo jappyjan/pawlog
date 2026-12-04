@@ -99,6 +99,9 @@ export const mealFields = {
 
 export const routineType = v.union(v.literal("meal"), v.literal("walk"), v.literal("potty"), v.literal("other"));
 
+/** How the dog responded to one try of a command: 2 = on the first cue, 1 = needed help, 0 = didn't. */
+export const trainingResult = v.union(v.literal(0), v.literal(1), v.literal(2));
+
 /** Push text in every supported language; each recipient gets theirs. */
 export const localized = v.object({ en: v.string(), de: v.string() });
 
@@ -209,6 +212,28 @@ export default defineSchema({
     nextNotifyAt: v.optional(v.number()),
     scheduledJobId: v.optional(v.id("_scheduled_functions")),
   }).index("by_dog", ["dogId"]),
+
+  // Commands a dog is learning (sit, come, …); each logged try is a trainingLogs row.
+  trainingCommands: defineTable({
+    householdId: v.id("households"),
+    dogId: v.id("dogs"),
+    name: v.string(),
+    cue: v.optional(v.string()), // word / hand signal actually used
+    notes: v.optional(v.string()),
+    archived: v.boolean(),
+  }).index("by_dog", ["dogId"]),
+
+  trainingLogs: defineTable({
+    householdId: v.id("households"),
+    dogId: v.id("dogs"),
+    commandId: v.id("trainingCommands"),
+    at: v.number(),
+    byUserId: v.id("users"),
+    result: trainingResult,
+    notes: v.optional(v.string()),
+  })
+    .index("by_dog_at", ["dogId", "at"])
+    .index("by_command_at", ["commandId", "at"]),
 
   medications: defineTable({
     householdId: v.id("households"),
