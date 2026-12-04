@@ -32,8 +32,10 @@ export function initialMeal(
   return { mealKind: "meal", rows: last?.items.length ? last.items.map(toRow) : [emptyRow(first)] };
 }
 
-function autoKcal(r: Row, foods: Food[] | undefined) {
-  return kcalFor(foods?.find((f) => f._id === r.foodId), parse(r.qty));
+/** Foods from the list derive kcal from their definition and the amount; only ad-hoc foods take a typed value. */
+function rowKcal(r: Row, foods: Food[] | undefined) {
+  const food = foods?.find((f) => f._id === r.foodId);
+  return food ? kcalFor(food, parse(r.qty)) : parse(r.kcal);
 }
 
 /** Mutation args from form state; rows with neither a food nor a name are dropped. */
@@ -49,7 +51,7 @@ export function mealArgs(m: Meal, foods: Food[] | undefined) {
       name,
       qty,
       unit: qty === undefined ? undefined : (food?.unit ?? "g"),
-      kcal: parse(r.kcal) ?? autoKcal(r, foods),
+      kcal: rowKcal(r, foods),
     });
   }
   return { mealKind: m.mealKind, items, appetite: m.appetite };
@@ -80,7 +82,7 @@ export function MealFields({
   const isTreat = value.mealKind === "treat";
   const sorted = [...active].sort((a, b) => Number((a.kind === "treat") !== isTreat) - Number((b.kind === "treat") !== isTreat));
   const setRow = (key: number, patch: Partial<Row>) => onChange({ ...value, rows: value.rows.map((r) => (r.key === key ? { ...r, ...patch } : r)) });
-  const total = value.rows.reduce((s, r) => s + (parse(r.kcal) ?? autoKcal(r, foods) ?? 0), 0);
+  const total = value.rows.reduce((s, r) => s + (rowKcal(r, foods) ?? 0), 0);
 
   return (
     <div className="space-y-4">
@@ -88,7 +90,7 @@ export function MealFields({
         <legend className="label">{isTreat ? t("meal.whatTreat") : t("meal.whatFood")} {!preset && <span className="font-normal text-muted">({t("common.optional")})</span>}</legend>
         {value.rows.map((r) => {
           const food = foods?.find((f) => f._id === r.foodId);
-          const auto = autoKcal(r, foods);
+          const kcal = rowKcal(r, foods);
           return (
             <div key={r.key} className="space-y-2 rounded-xl border border-line p-2.5">
               <div className="flex gap-2">
@@ -142,17 +144,23 @@ export function MealFields({
                   />
                   <span className="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-sm text-muted">{unitShort(food?.unit ?? "g")}</span>
                 </label>
-                <label className="relative block">
-                  <span className="sr-only">{t("meal.calories")}</span>
-                  <input
-                    className="input pr-12"
-                    inputMode="numeric"
-                    value={r.kcal}
-                    onChange={(e) => setRow(r.key, { kcal: e.target.value })}
-                    placeholder={auto !== undefined ? String(auto) : "kcal"}
-                  />
-                  <span className="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-sm text-muted">kcal</span>
-                </label>
+                {food ? (
+                  <output className="grid place-items-center rounded-xl bg-bg px-3 text-sm font-medium tabular-nums text-muted" aria-label={t("meal.calories")}>
+                    {kcal !== undefined ? `${kcal} kcal` : "– kcal"}
+                  </output>
+                ) : (
+                  <label className="relative block">
+                    <span className="sr-only">{t("meal.calories")}</span>
+                    <input
+                      className="input pr-12"
+                      inputMode="numeric"
+                      value={r.kcal}
+                      onChange={(e) => setRow(r.key, { kcal: e.target.value })}
+                      placeholder="kcal"
+                    />
+                    <span className="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-sm text-muted">kcal</span>
+                  </label>
+                )}
               </div>
             </div>
           );
