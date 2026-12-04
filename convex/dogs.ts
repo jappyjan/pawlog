@@ -92,6 +92,16 @@ export const remove = mutation({
       .withIndex("by_dog", (q) => q.eq("dogId", dogId))
       .collect())
       await ctx.db.delete(m._id);
+    for (const l of await ctx.db
+      .query("trainingLogs")
+      .withIndex("by_dog_at", (q) => q.eq("dogId", dogId))
+      .collect())
+      await ctx.db.delete(l._id);
+    for (const c of await ctx.db
+      .query("trainingCommands")
+      .withIndex("by_dog", (q) => q.eq("dogId", dogId))
+      .collect())
+      await ctx.db.delete(c._id);
     const reminders = await ctx.db
       .query("reminders")
       .withIndex("by_household_done_due", (q) => q.eq("householdId", dog.householdId))
