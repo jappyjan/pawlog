@@ -97,10 +97,24 @@ await a.mutation(api.documents.reorderFiles, { documentId: docId, order: [s3, do
 await a.mutation(api.documents.removeFile, { documentId: docId, storageId: doc.files[1].storageId });
 doc = (await b.query(api.documents.list, { dogId })).find((d) => d._id === docId);
 assert(doc.files.map((f) => f.name).join() === "c.txt,a.txt", "files reorder and remove");
+const licking = await a.mutation(api.behaviours.create, { dogId, name: "  Licking paws ", notes: "" });
+await b.mutation(api.behaviours.log, { behaviourId: licking, severity: 2, at: Date.now() - 86_400_000, notes: "after walk" });
+const future = await a.mutation(api.behaviours.log, { behaviourId: licking, severity: 0, at: Date.now() + 7 * 86_400_000 });
+let beh = await b.query(api.behaviours.list, { dogId });
+assert(beh.behaviours[0].name === "Licking paws" && beh.logs.length === 2, "partner sees tracked behaviour and its entries");
+assert(beh.logs.find((l) => l._id === future).at <= Date.now() + 6 * 60_000, "behaviour entries can't be dated in the future");
+await a.mutation(api.behaviours.removeLog, { logId: future });
+await a.mutation(api.behaviours.remove, { behaviourId: licking });
+beh = await a.query(api.behaviours.list, { dogId });
+assert(beh.behaviours.length === 0 && beh.logs.length === 0, "deleting a behaviour removes its entries");
+
 let foodBlocked = false;
 const outsider = await user("Stranger");
 try { await outsider.mutation(api.foods.update, { foodId: kibble, name: "x", kind: "dry", unit: "g" }); } catch { foodBlocked = true; }
 assert(foodBlocked, "non-members cannot edit the food list");
+let behBlocked = false;
+try { await outsider.query(api.behaviours.list, { dogId }); } catch { behBlocked = true; }
+assert(behBlocked, "non-members cannot read tracked behaviours");
 let blocked = false;
 try { await outsider.query(api.events.lastTimes, { dogId }); } catch { blocked = true; }
 assert(blocked, "non-members cannot read the dog's data");

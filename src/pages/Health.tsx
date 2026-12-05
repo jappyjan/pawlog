@@ -155,6 +155,16 @@ export function Health() {
         <ChevronRight className="size-4 shrink-0 text-muted" />
       </Link>
 
+      {/* Behaviours */}
+      <Link to="/behaviours" className="card flex items-center gap-3 p-4">
+        <span className="text-2xl" aria-hidden>🐾</span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold">{t("behaviours.title")}</span>
+          <span className="block text-sm text-muted">{t("behaviours.linkSub", { name: dog.name })}</span>
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-muted" />
+      </Link>
+
       {/* Food & calories */}
       <section className="card p-4">
         <div className="flex items-start justify-between gap-2">

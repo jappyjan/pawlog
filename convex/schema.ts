@@ -102,6 +102,9 @@ export const routineType = v.union(v.literal("meal"), v.literal("walk"), v.liter
 /** How the dog responded to one try of a command: 2 = on the first cue, 1 = needed help, 0 = didn't. */
 export const trainingResult = v.union(v.literal(0), v.literal(1), v.literal(2));
 
+/** How bad a tracked behaviour (paw licking, scratching, …) was: 0 = not at all … 3 = severe. */
+export const behaviourSeverity = v.union(v.literal(0), v.literal(1), v.literal(2), v.literal(3));
+
 /** Push text in every supported language; each recipient gets theirs. */
 export const localized = v.object({ en: v.string(), de: v.string() });
 
@@ -234,6 +237,27 @@ export default defineSchema({
   })
     .index("by_dog_at", ["dogId", "at"])
     .index("by_command_at", ["commandId", "at"]),
+
+  // Behaviours watched over time (paw licking, scratching, …); each observation is a behaviourLogs row.
+  behaviours: defineTable({
+    householdId: v.id("households"),
+    dogId: v.id("dogs"),
+    name: v.string(),
+    notes: v.optional(v.string()),
+    archived: v.boolean(),
+  }).index("by_dog", ["dogId"]),
+
+  behaviourLogs: defineTable({
+    householdId: v.id("households"),
+    dogId: v.id("dogs"),
+    behaviourId: v.id("behaviours"),
+    at: v.number(),
+    byUserId: v.id("users"),
+    severity: behaviourSeverity,
+    notes: v.optional(v.string()),
+  })
+    .index("by_dog_at", ["dogId", "at"])
+    .index("by_behaviour_at", ["behaviourId", "at"]),
 
   medications: defineTable({
     householdId: v.id("households"),
