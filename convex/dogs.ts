@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { clean, requireDog, requireHousehold, requireUser } from "./lib";
 import { internal } from "./_generated/api";
-import { stoolFields } from "./schema";
+import { dogMeasurements, stoolFields } from "./schema";
 import { filesOf } from "./documents";
 
 const dogFields = {
@@ -21,6 +21,7 @@ const dogFields = {
   notes: v.optional(v.string()),
   walkGoalPerDay: v.optional(v.number()),
   kcalGoalPerDay: v.optional(v.number()),
+  measurements: v.optional(dogMeasurements), // replaced as a whole, so leaving one out clears it
 };
 
 export const create = mutation({

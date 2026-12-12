@@ -1,6 +1,9 @@
 import { useTranslation } from "react-i18next";
 import type { Doc } from "../../convex/_generated/dataModel";
 
+const MEASUREMENTS = ["neck", "chest", "waist", "back", "frontLeg", "pawWidth"] as const;
+type Measurements = NonNullable<Doc<"dogs">["measurements"]>;
+
 export type DogFormValues = {
   name: string;
   breed: string;
@@ -17,12 +20,18 @@ export type DogFormValues = {
   notes: string;
   walkGoalPerDay?: number;
   kcalGoalPerDay?: number;
+  measurements: Measurements;
 };
 
 export function readDogForm(form: HTMLFormElement): DogFormValues {
   const fd = new FormData(form);
   const s = (k: string) => String(fd.get(k) ?? "");
   const sex = s("sex");
+  const measurements: Measurements = {};
+  for (const k of MEASUREMENTS) {
+    const cm = Number(s(`measure-${k}`));
+    if (cm > 0) measurements[k] = cm;
+  }
   const goal = Number(s("walkGoalPerDay"));
   return {
     name: s("name"),
@@ -40,6 +49,7 @@ export function readDogForm(form: HTMLFormElement): DogFormValues {
     notes: s("notes"),
     walkGoalPerDay: goal > 0 ? goal : undefined,
     kcalGoalPerDay: Number(s("kcalGoalPerDay")) > 0 ? Math.round(Number(s("kcalGoalPerDay"))) : undefined,
+    measurements,
   };
 }
 
@@ -96,6 +106,27 @@ export function DogFields({ dog, compact }: { dog?: Partial<Doc<"dogs">>; compac
           <div className="grid grid-cols-2 gap-3">
             <F name="food" label={t("dog.food")} d={dog} placeholder={t("dog.foodPh")} />
             <F name="kcalGoalPerDay" label={t("dog.kcalGoal")} type="number" min={0} max={10000} inputMode="numeric" d={dog} placeholder={t("dog.kcalGoalPh")} />
+          </div>
+          <h3 className="pt-2 text-sm font-bold uppercase tracking-wide text-muted">{t("dog.clothing")}</h3>
+          <div className="grid grid-cols-2 gap-3">
+            {MEASUREMENTS.map((k) => (
+              <div key={k}>
+                <label className="label" htmlFor={`dog-measure-${k}`}>{t(`dog.measure.${k}`)} (cm)</label>
+                <input
+                  id={`dog-measure-${k}`}
+                  name={`measure-${k}`}
+                  type="number"
+                  min={0}
+                  max={200}
+                  step={0.1}
+                  inputMode="decimal"
+                  className="input"
+                  defaultValue={dog?.measurements?.[k] ?? ""}
+                  aria-describedby={`dog-measure-${k}-hint`}
+                />
+                <p id={`dog-measure-${k}-hint`} className="mt-1 text-xs text-muted">{t(`dog.measureHint.${k}`)}</p>
+              </div>
+            ))}
           </div>
           <div>
             <label className="label" htmlFor="dog-notes">{t("dog.notes")}</label>

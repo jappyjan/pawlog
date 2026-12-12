@@ -32,6 +32,14 @@ const dogId = await a.mutation(api.dogs.create, { name: "Bello", breed: "Beagle"
 const dogsB = (await b.query(api.households.current, {})).dogs;
 assert(dogsB.some((d) => d._id === dogId), "partner sees the dog");
 
+await b.mutation(api.dogs.update, { dogId, name: "Bello", measurements: { neck: 38.5, chest: 62 } });
+const measured = async () => (await a.query(api.dogs.get, { dogId })).measurements;
+assert((await measured()).neck === 38.5 && (await measured()).chest === 62, "partner's clothing measurements are shared");
+await a.mutation(api.dogs.update, { dogId, name: "Bello" });
+assert((await measured()).neck === 38.5, "updates without measurements keep them");
+await a.mutation(api.dogs.update, { dogId, name: "Bello", measurements: { chest: 63 } });
+assert((await measured()).neck === undefined && (await measured()).chest === 63, "a cleared measurement is removed");
+
 await b.mutation(api.dogs.startWalk, { dogId });
 await a.mutation(api.dogs.finishWalk, { dogId, pee: true, poop: true, notes: "" });
 await a.mutation(api.events.log, { dogId, type: "weight", weightKg: 12.4 });
