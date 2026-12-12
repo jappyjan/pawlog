@@ -658,6 +658,23 @@ export const de: Translation = {
     foodPh: "z. B. 2× 120 g Trockenfutter",
     kcalGoal: "Kalorienziel pro Tag",
     kcalGoalPh: "z. B. 900",
+    clothing: "Kleidergrößen",
+    measure: {
+      neck: "Halsumfang",
+      chest: "Brustumfang",
+      waist: "Taillenumfang",
+      back: "Rückenlänge",
+      frontLeg: "Vorderbein",
+      pawWidth: "Pfotenbreite",
+    },
+    measureHint: {
+      neck: "Dort, wo das Halsband sitzt",
+      chest: "An der breitesten Stelle hinter den Vorderbeinen",
+      waist: "Direkt vor den Hinterbeinen",
+      back: "Vom Halsansatz bis zum Rutenansatz",
+      frontLeg: "Vom Ellbogen bis zum Boden",
+      pawWidth: "Breiteste Stelle, im Stehen",
+    },
     notes: "Notizen (Allergien, Eigenheiten…)",
   },
 };

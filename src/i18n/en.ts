@@ -656,6 +656,23 @@ export const en = {
     foodPh: "e.g. 2× 120 g kibble",
     kcalGoal: "Calories per day goal",
     kcalGoalPh: "e.g. 900",
+    clothing: "Clothing sizes",
+    measure: {
+      neck: "Neck",
+      chest: "Chest",
+      waist: "Waist",
+      back: "Back length",
+      frontLeg: "Front leg",
+      pawWidth: "Paw width",
+    },
+    measureHint: {
+      neck: "Around, where the collar sits",
+      chest: "Around the widest part, behind the front legs",
+      waist: "Around, in front of the hind legs",
+      back: "From the base of the neck to the base of the tail",
+      frontLeg: "From the elbow to the ground",
+      pawWidth: "Widest part, while standing",
+    },
     notes: "Notes (allergies, quirks…)",
   },
 };

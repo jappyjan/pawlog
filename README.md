@@ -19,7 +19,7 @@ Everything runs on free tiers: the Convex free plan, plus any static host (Verce
 - **Medications**: each scheduled medication creates reminders. Ticking a med reminder, or tapping *Give*, logs the dose and moves the reminder to the next one.
 - **Papers**: documents by category (vaccination pass, pedigree, insurance, receipts) with expiry warnings. A document can hold many files (e.g. all insurance PDFs), and they open in a full-screen in-app viewer: PDFs (pdf.js, also offline), photos with zoom, text, video/audio and Word (.docx), with swipe between files, share and download. Microchip, registration and insurance numbers can be copied with one tap.
 - **Sharing**: each person has their own account. One person creates the household, the other joins with an 8-character invite code. There's an optional "notify me when my partner walks/feeds/medicates" so nobody feeds the dog twice.
-- **Multiple dogs** per household, a photo for each, and a full profile (breed, birthday, chip, vet, insurance, food, notes).
+- **Multiple dogs** per household, a photo for each, and a full profile (breed, birthday, chip, vet, insurance, food, clothing measurements in cm, notes).
 - **English & German**: follows the browser language automatically, switchable in Settings. Push notifications are sent in each person's language.
 - **PWA**: installable, works offline as an app shell, has app shortcuts ("Log a walk"), dark mode, and safe-area insets for iPhone.
 

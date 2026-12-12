@@ -105,6 +105,16 @@ export const trainingResult = v.union(v.literal(0), v.literal(1), v.literal(2));
 /** How bad a tracked behaviour (paw licking, scratching, …) was: 0 = not at all … 3 = severe. */
 export const behaviourSeverity = v.union(v.literal(0), v.literal(1), v.literal(2), v.literal(3));
 
+/** Body measurements in cm, for picking clothing sizes. */
+export const dogMeasurements = v.object({
+  neck: v.optional(v.number()),
+  chest: v.optional(v.number()),
+  waist: v.optional(v.number()),
+  back: v.optional(v.number()),
+  frontLeg: v.optional(v.number()),
+  pawWidth: v.optional(v.number()),
+});
+
 /** Push text in every supported language; each recipient gets theirs. */
 export const localized = v.object({ en: v.string(), de: v.string() });
 
@@ -148,6 +158,7 @@ export default defineSchema({
     photoId: v.optional(v.id("_storage")),
     walkGoalPerDay: v.optional(v.number()),
     kcalGoalPerDay: v.optional(v.number()),
+    measurements: v.optional(dogMeasurements),
     // Live walk shared between household members
     walkStartedAt: v.optional(v.number()),
     walkStartedBy: v.optional(v.id("users")),
