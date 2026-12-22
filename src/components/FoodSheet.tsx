@@ -4,6 +4,7 @@ import { Archive, ArchiveRestore, Trash2 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Sheet } from "./Sheet";
+import { IngredientPicker } from "./IngredientPicker";
 import { useToast } from "./Toast";
 import { errorMessage } from "../lib/format";
 import { KINDS, kindMeta, UNITS, unitLong, unitShort, type Food, type FoodKind, type FoodUnit } from "../lib/nutrition";
@@ -14,23 +15,26 @@ export function FoodSheet({
   onClose,
   food,
   defaultKind,
+  initialName,
   onSaved,
 }: {
   open: boolean;
   onClose: () => void;
   food?: Food;
   defaultKind?: FoodKind;
+  /** Prefills the name of a new food. */
+  initialName?: string;
   onSaved?: (id: Id<"foods">, defaultQty?: number) => void;
 }) {
   const { t } = useTranslation();
   return (
     <Sheet open={open} onClose={onClose} title={food ? t("food.editTitle", { name: food.name }) : t("food.new")}>
-      {open && <FoodForm key={food?._id ?? "new"} food={food} defaultKind={defaultKind} onDone={onClose} onSaved={onSaved} />}
+      {open && <FoodForm key={food?._id ?? "new"} food={food} defaultKind={defaultKind} initialName={initialName} onDone={onClose} onSaved={onSaved} />}
     </Sheet>
   );
 }
 
-function FoodForm({ food, defaultKind, onDone, onSaved }: { food?: Food; defaultKind?: FoodKind; onDone: () => void; onSaved?: (id: Id<"foods">, defaultQty?: number) => void }) {
+function FoodForm({ food, defaultKind, initialName, onDone, onSaved }: { food?: Food; defaultKind?: FoodKind; initialName?: string; onDone: () => void; onSaved?: (id: Id<"foods">, defaultQty?: number) => void }) {
   const create = useMutation(api.foods.create);
   const update = useMutation(api.foods.update);
   const setArchived = useMutation(api.foods.setArchived);
@@ -40,6 +44,7 @@ function FoodForm({ food, defaultKind, onDone, onSaved }: { food?: Food; default
   const [kind, setKind] = useState<FoodKind>(food?.kind ?? defaultKind ?? "dry");
   const [unit, setUnit] = useState<FoodUnit>(food?.unit ?? (defaultKind === "treat" ? "piece" : "g"));
   const [busy, setBusy] = useState(false);
+  const [ingredients, setIngredients] = useState(food?.ingredients);
   const num = (v: FormDataEntryValue | null) => {
     const n = parseFloat(String(v ?? "").replace(",", "."));
     return Number.isFinite(n) ? n : undefined;
@@ -61,6 +66,7 @@ function FoodForm({ food, defaultKind, onDone, onSaved }: { food?: Food; default
           kcalPer: num(fd.get("kcalPer")),
           defaultQty: num(fd.get("defaultQty")),
           notes: String(fd.get("notes") ?? ""),
+          ingredients: ingredients ?? null,
         };
         setBusy(true);
         try {
@@ -79,7 +85,7 @@ function FoodForm({ food, defaultKind, onDone, onSaved }: { food?: Food; default
       <div className="grid grid-cols-2 gap-3">
         <div className="col-span-2">
           <label className="label" htmlFor="f-name">{t("common.name")} *</label>
-          <input id="f-name" name="name" className="input" defaultValue={food?.name} required autoFocus={!food} placeholder={t("food.namePh")} />
+          <input id="f-name" name="name" className="input" defaultValue={food?.name ?? initialName} required autoFocus={!food} placeholder={t("food.namePh")} />
         </div>
         <div>
           <label className="label" htmlFor="f-brand">{t("food.brand")}</label>
@@ -117,6 +123,8 @@ function FoodForm({ food, defaultKind, onDone, onSaved }: { food?: Food; default
         </div>
       </div>
       {unit === "g" && <p className="-mt-2 text-xs text-muted">{t("food.kcalHint")}</p>}
+
+      <IngredientPicker value={ingredients} onChange={setIngredients} allowNone legend={t("food.ingredients")} hint={t("food.ingredientsHint")} />
 
       <div>
         <label className="label" htmlFor="f-notes">{t("common.notes")}</label>

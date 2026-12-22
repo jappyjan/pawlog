@@ -7,7 +7,8 @@ import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
 import { useApp } from "../lib/app";
 import { useNow } from "../lib/useNow";
-import { since, startOfLocalDay, time } from "../lib/format";
+import { fmt, since, startOfLocalDay, time } from "../lib/format";
+import { MarkDay } from "../components/MarkDay";
 import { EventSheet } from "../components/EventSheet";
 import { FinishWalkSheet } from "../components/WalkSheet";
 import { EventRow } from "../components/EventRow";
@@ -27,6 +28,8 @@ export function Today() {
   const today = useQuery(api.events.range, { dogId: dog._id, from: dayStart });
   const meds = useQuery(api.medications.list, { dogId: dog._id });
   const reminders = useQuery(api.reminders.list);
+  const day = fmt(dayStart, "yyyy-MM-dd");
+  const marks = useQuery(api.dayMarks.list, { dogId: dog._id, from: day, to: day });
 
   const startWalk = useMutation(api.dogs.startWalk);
   const cancelWalk = useMutation(api.dogs.cancelWalk);
@@ -48,7 +51,7 @@ export function Today() {
   const walksToday = today?.filter((e) => e.type === "walk") ?? [];
   const walkMinutes = walksToday.reduce((s, e) => s + (e.durationMin ?? 0), 0);
   const goal = dog.walkGoalPerDay ?? 3;
-  const medName = (id: string) => meds?.find((m) => m._id === id)?.name;
+  const medName = (id: string) => meds && (meds.find((m) => m._id === id)?.name ?? t("factor.deletedMed"));
   const endOfToday = dayStart + 86_400_000;
   const dueToday = (reminders ?? []).filter((r) => r.dueAt < endOfToday && (!r.dogId || r.dogId === dog._id));
   const mealsToday = today?.filter((e) => e.type === "meal") ?? [];
@@ -154,6 +157,11 @@ export function Today() {
             />
           </div>
         ) : null}
+        {marks && today && (
+          <div className="mt-3">
+            <MarkDay day={day} marked={marks.includes(day)} hasMeals={mealsToday.length > 0} />
+          </div>
+        )}
       </section>
 
       {/* Due reminders */}

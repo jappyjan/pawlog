@@ -6,6 +6,7 @@ import { useApp } from "./app";
 import { useToast } from "../components/Toast";
 import { errorMessage } from "./format";
 import { itemText, type MealItem } from "./nutrition";
+import { useTrialCheck, useTrialWarningText } from "./useTrialCheck";
 
 /** Log a meal in one tap (saved meal or "same as last time"), with Undo/Edit in the toast. */
 export function useLogMeal(onEdit?: (id: Id<"events">) => void) {
@@ -14,12 +15,17 @@ export function useLogMeal(onEdit?: (id: Id<"events">) => void) {
   const toast = useToast();
   const log = useMutation(api.events.log);
   const remove = useMutation(api.events.remove);
+  const check = useTrialCheck();
+  const warningText = useTrialWarningText();
   return async (m: { name?: string; items?: MealItem[]; kcal?: number | null }) => {
     try {
       const id = await log({ dogId: dog._id, type: "meal", mealKind: "meal", mealName: m.name, items: m.items });
       const what = m.name ?? m.items?.map(itemText).join(" + ");
+      // Said after logging; it never stands in the way of it.
+      const warning = warningText(check(m.items));
       toast({
-        text: [t("log.logged", { what: t("events.meal") }), what, m.kcal ? `${m.kcal} kcal` : null].filter(Boolean).join(" · "),
+        text: [[t("log.logged", { what: t("events.meal") }), what, m.kcal ? `${m.kcal} kcal` : null].filter(Boolean).join(" · "), warning].filter(Boolean).join("\n"),
+        long: !!warning,
         actions: [
           { label: t("common.undo"), run: () => void remove({ eventId: id }) },
           ...(onEdit ? [{ label: m.items ? t("common.edit") : t("common.details"), run: () => onEdit(id) }] : []),

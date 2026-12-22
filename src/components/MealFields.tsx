@@ -4,6 +4,8 @@ import { Plus, X } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { FoodSheet } from "./FoodSheet";
+import { TrialWarning } from "./TrialWarning";
+import { useTrialCheck } from "../lib/useTrialCheck";
 import { APPETITE, kcalFor, kindMeta, unitShort, type Appetite, type Food, type MealItem } from "../lib/nutrition";
 import { useTranslation } from "react-i18next";
 
@@ -68,21 +70,30 @@ export function MealFields({
   onChange,
   dogFood,
   preset,
+  at,
 }: {
   value: Meal;
   onChange: (m: Meal) => void;
   dogFood?: string;
   /** Editing a saved meal: no appetite. */
   preset?: boolean;
+  /** When the meal happens, for judging it against a food trial. */
+  at?: number;
 }) {
   const { t } = useTranslation();
-  const foods = useQuery(api.foods.list);
+  const foods = useQuery(api.foods.all);
+  const check = useTrialCheck();
   const [newFor, setNewFor] = useState<number | null>(null);
-  const active = foods?.filter((f) => !f.archived) ?? [];
+  // Archived and deleted foods stay selectable only where an entry already names them.
+  const active = foods?.filter((f) => !f.archived || value.rows.some((r) => r.foodId === f._id)) ?? [];
   const isTreat = value.mealKind === "treat";
   const sorted = [...active].sort((a, b) => Number((a.kind === "treat") !== isTreat) - Number((b.kind === "treat") !== isTreat));
   const setRow = (key: number, patch: Partial<Row>) => onChange({ ...value, rows: value.rows.map((r) => (r.key === key ? { ...r, ...patch } : r)) });
   const total = value.rows.reduce((s, r) => s + (rowKcal(r, foods) ?? 0), 0);
+  const items = mealArgs(value, foods).items;
+  // A saved meal has no date: it is judged as if eaten now.
+  // A meal without any food is one of unknown ingredients.
+  const warning = (items.length || !preset) && value.appetite !== "none" ? check(items, at) : null;
 
   return (
     <div className="space-y-4">
@@ -171,6 +182,7 @@ export function MealFields({
           </button>
           {total > 0 && <span className="text-sm font-semibold tabular-nums">≈ {Math.round(total)} kcal</span>}
         </div>
+        <TrialWarning check={warning} />
         {foods?.length === 0 && <p className="text-xs text-muted">{t("meal.tip")}</p>}
       </fieldset>
 

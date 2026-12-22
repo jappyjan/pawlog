@@ -8,14 +8,19 @@
  * @module
  */
 
+import type * as analysis from "../analysis.js";
 import type * as auth from "../auth.js";
 import type * as behaviours from "../behaviours.js";
+import type * as dayMarks from "../dayMarks.js";
 import type * as documents from "../documents.js";
 import type * as dogs from "../dogs.js";
 import type * as events from "../events.js";
+import type * as foodChanges from "../foodChanges.js";
 import type * as foods from "../foods.js";
 import type * as households from "../households.js";
+import type * as ingredients from "../ingredients.js";
 import type * as lib from "../lib.js";
+import type * as limits from "../limits.js";
 import type * as meals from "../meals.js";
 import type * as medications from "../medications.js";
 import type * as notify from "../notify.js";
@@ -24,6 +29,7 @@ import type * as reminders from "../reminders.js";
 import type * as routines from "../routines.js";
 import type * as schedule from "../schedule.js";
 import type * as training from "../training.js";
+import type * as trials from "../trials.js";
 import type * as users from "../users.js";
 
 import type {
@@ -33,14 +39,19 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  analysis: typeof analysis;
   auth: typeof auth;
   behaviours: typeof behaviours;
+  dayMarks: typeof dayMarks;
   documents: typeof documents;
   dogs: typeof dogs;
   events: typeof events;
+  foodChanges: typeof foodChanges;
   foods: typeof foods;
   households: typeof households;
+  ingredients: typeof ingredients;
   lib: typeof lib;
+  limits: typeof limits;
   meals: typeof meals;
   medications: typeof medications;
   notify: typeof notify;
@@ -49,6 +60,7 @@ declare const fullApi: ApiFromModules<{
   routines: typeof routines;
   schedule: typeof schedule;
   training: typeof training;
+  trials: typeof trials;
   users: typeof users;
 }>;
 

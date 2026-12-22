@@ -1,6 +1,6 @@
-import { NavLink, Outlet, Link } from "react-router";
+import { NavLink, Outlet, Link, useLocation, useNavigationType } from "react-router";
 import { Bell, CalendarClock, FileText, HeartPulse, House, ListOrdered, Settings, ChevronDown, WifiOff } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { useApp } from "../lib/app";
@@ -31,7 +31,21 @@ function useOnline() {
   return online;
 }
 
+/** A page opens at its top; going back keeps the browser's restored position. */
+function useScrollToTop() {
+  const { pathname } = useLocation();
+  const type = useNavigationType();
+  // Only a new page scrolls, not a new query on the same one.
+  const last = useRef(pathname);
+  useLayoutEffect(() => {
+    if (last.current === pathname) return;
+    last.current = pathname;
+    if (type !== "POP") window.scrollTo(0, 0);
+  }, [pathname, type]);
+}
+
 export function Layout() {
+  useScrollToTop();
   const { dog, dogs, setDogId } = useApp();
   const { t } = useTranslation();
   const online = useOnline();
@@ -40,7 +54,7 @@ export function Layout() {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
-      <header className="pt-safe sticky top-0 z-30 border-b border-line/70 bg-bg/85 backdrop-blur-md">
+      <header className="pt-safe sticky top-0 z-30 print:hidden border-b border-line/70 bg-bg/85 backdrop-blur-md">
         <div className="flex items-center gap-3 px-4 py-3">
           <Link to="/dog" className="flex min-w-0 flex-1 items-center gap-3" aria-label={t("nav.profileOf", { name: dog.name })}>
             <DogAvatar url={dog.photoUrl} name={dog.name} size="size-10" />
@@ -87,11 +101,11 @@ export function Layout() {
         )}
       </header>
 
-      <main className="flex-1 px-4 pb-28 pt-4">
+      <main className="flex-1 px-4 pb-28 pt-4 print:p-0">
         <Outlet />
       </main>
 
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card/95 backdrop-blur-md">
+      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 print:hidden border-t border-line bg-card/95 backdrop-blur-md">
         <ul className="mx-auto grid max-w-2xl grid-cols-5">
           {tabs.map(({ to, label, icon: Icon }) => (
             <li key={to}>

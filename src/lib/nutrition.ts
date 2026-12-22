@@ -1,6 +1,8 @@
 import type { Doc } from "../../convex/_generated/dataModel";
 import i18n from "../i18n";
 
+export { stoolScoreOf, stoolWarning } from "./analysis/stool";
+
 const t = i18n.t.bind(i18n);
 
 export type Food = Doc<"foods">;
@@ -52,24 +54,6 @@ export const STOOL_FLAGS: { id: StoolFlag; warn?: boolean }[] = [
   { id: "straining" },
   { id: "foreign" },
 ];
-
-const LEGACY_QUALITY = { hard: 1, normal: 2, soft: 4, diarrhea: 7 } as const;
-
-/** Score for an event, falling back to the old 4-step quality field. */
-export function stoolScoreOf(e: Pick<Doc<"events">, "stoolScore" | "poopQuality">) {
-  return e.stoolScore ?? (e.poopQuality ? LEGACY_QUALITY[e.poopQuality] : undefined);
-}
-
-/** Things worth a vet's attention: very loose, black, red, blood or worms. */
-export function stoolWarning(e: Doc<"events">) {
-  const s = stoolScoreOf(e);
-  return (
-    (s !== undefined && s >= 6) ||
-    e.stoolColor === "black" ||
-    e.stoolColor === "red" ||
-    !!e.stoolFlags?.some((f) => STOOL_FLAGS.find((x) => x.id === f)?.warn)
-  );
-}
 
 export const UNITS: FoodUnit[] = ["g", "piece", "cup", "can", "scoop"];
 export const unitShort = (u?: FoodUnit) => (u ? t(`food.unitShort.${u}`) : "");

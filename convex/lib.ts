@@ -2,6 +2,7 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { EARLIEST_DAY } from "./limits";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -59,4 +60,35 @@ export function clean<T extends Record<string, unknown>>(obj: T): T {
     } else out[k] = v;
   }
   return out as T;
+}
+
+/**
+ * Access check for reads of per-dog rows that leaves the dog document alone when there are
+ * rows, so queries over long ranges are not re-run whenever a walk starts or stops.
+ */
+export async function requireDogRows(ctx: Ctx, dogId: Id<"dogs">, rows: { householdId: Id<"households"> }[]) {
+  if (!rows.length) return void (await requireDog(ctx, dogId));
+  const { householdId } = await requireHousehold(ctx);
+  if (rows.some((r) => r.householdId !== householdId)) throw new ConvexError("Not allowed");
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A real calendar day "YYYY-MM-DD", and no mistyped year long ago. */
+export function checkDay(day: string) {
+  const at = DAY.test(day) ? Date.parse(`${day}T00:00:00Z`) : NaN;
+  if (Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== day || day < EARLIEST_DAY) throw new ConvexError("That date doesn't exist");
+  return day;
+}
+
+/** Like checkDay, and not after today anywhere on earth. */
+export function checkPastDay(day: string) {
+  if (checkDay(day) > new Date(Date.now() + 14 * 3600_000).toISOString().slice(0, 10)) throw new ConvexError("That date is in the future");
+  return day;
+}
+
+export function bounded(text: string | undefined, max: number) {
+  const t = text?.trim();
+  if (t && t.length > max) throw new ConvexError("That text is too long");
+  return t || undefined;
 }

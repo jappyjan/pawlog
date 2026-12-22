@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { useTranslation } from "react-i18next";
 import { lang } from "./i18n";
+import { tz } from "./lib/format";
 import { Navigate, Route, Routes } from "react-router";
 import { api } from "../convex/_generated/api";
 import { AppProvider } from "./lib/app";
@@ -20,6 +21,11 @@ import { FoodPage } from "./pages/Food";
 const Health = lazy(() => import("./pages/Health").then((m) => ({ default: m.Health })));
 const Behaviours = lazy(() => import("./pages/Behaviours").then((m) => ({ default: m.Behaviours })));
 const Training = lazy(() => import("./pages/Training").then((m) => ({ default: m.Training })));
+const Timeline = lazy(() => import("./pages/Timeline").then((m) => ({ default: m.TimelinePage })));
+const Compare = lazy(() => import("./pages/Compare").then((m) => ({ default: m.ComparePage })));
+const Patterns = lazy(() => import("./pages/Patterns").then((m) => ({ default: m.PatternsPage })));
+const Trial = lazy(() => import("./pages/Trial").then((m) => ({ default: m.TrialPage })));
+const VetSummary = lazy(() => import("./pages/VetSummary").then((m) => ({ default: m.VetSummaryPage })));
 
 function Splash() {
   return (
@@ -48,6 +54,12 @@ function SignedIn() {
   useEffect(() => {
     void setLocale({ locale: lang() });
   }, [i18n.resolvedLanguage, setLocale]);
+  // The first member's device sets the household's calendar; Settings can change it.
+  const setTimezone = useMutation(api.households.setTimezone);
+  const unset = !!current?.household && !current.household.timezone;
+  useEffect(() => {
+    if (unset) void setTimezone({ timezone: tz(), auto: true }).catch(() => {});
+  }, [unset, setTimezone]);
   if (current === undefined || current === null) return <Splash />;
   if (!current.household) return <Onboarding />;
   if (current.dogs.length === 0) return <AddFirstDog />;
@@ -60,6 +72,9 @@ function SignedIn() {
           <Route path="health" element={<Suspense fallback={<p className="text-muted">{t("common.loading")}</p>}><Health /></Suspense>} />
           <Route path="training" element={<Suspense fallback={<p className="text-muted">{t("common.loading")}</p>}><Training /></Suspense>} />
           <Route path="behaviours" element={<Suspense fallback={<p className="text-muted">{t("common.loading")}</p>}><Behaviours /></Suspense>} />
+          {Object.entries({ timeline: <Timeline />, compare: <Compare />, patterns: <Patterns />, trial: <Trial />, "vet-summary": <VetSummary /> }).map(([path, page]) => (
+            <Route key={path} path={path} element={<Suspense fallback={<p className="text-muted">{t("common.loading")}</p>}>{page}</Suspense>} />
+          ))}
           <Route path="reminders" element={<Reminders />} />
           <Route path="docs" element={<Docs />} />
           <Route path="dog" element={<DogProfile />} />

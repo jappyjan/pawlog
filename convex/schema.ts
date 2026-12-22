@@ -115,6 +115,10 @@ export const dogMeasurements = v.object({
   pawWidth: v.optional(v.number()),
 });
 
+export const goalDirection = v.union(v.literal("lose"), v.literal("gain"), v.literal("maintain"));
+export const trialMode = v.union(v.literal("only"), v.literal("avoid"));
+export const trialConclusion = v.union(v.literal("cameBack"), v.literal("noChange"), v.literal("unclear"));
+
 /** Push text in every supported language; each recipient gets theirs. */
 export const localized = v.object({ en: v.string(), de: v.string() });
 
@@ -130,6 +134,7 @@ export default defineSchema({
     name: v.string(),
     inviteCode: v.string(),
     createdBy: v.id("users"),
+    timezone: v.optional(v.string()), // days of the long-term views; set from the first member's device
   }).index("by_invite_code", ["inviteCode"]),
 
   memberships: defineTable({
@@ -158,6 +163,10 @@ export default defineSchema({
     photoId: v.optional(v.id("_storage")),
     walkGoalPerDay: v.optional(v.number()),
     kcalGoalPerDay: v.optional(v.number()),
+    goalDirection: v.optional(goalDirection),
+    goalWeightMinKg: v.optional(v.number()),
+    goalWeightMaxKg: v.optional(v.number()),
+    treatLimitPct: v.optional(v.number()), // share of calories, default 10
     measurements: v.optional(dogMeasurements),
     // Live walk shared between household members
     walkStartedAt: v.optional(v.number()),
@@ -186,7 +195,8 @@ export default defineSchema({
     notes: v.optional(v.string()),
   })
     .index("by_dog_at", ["dogId", "at"])
-    .index("by_dog_type_at", ["dogId", "type", "at"]),
+    .index("by_dog_type_at", ["dogId", "type", "at"])
+    .index("by_medication_at", ["medicationId", "at"]),
 
   foods: defineTable({
     householdId: v.id("households"),
@@ -198,6 +208,8 @@ export default defineSchema({
     defaultQty: v.optional(v.number()),
     notes: v.optional(v.string()),
     archived: v.boolean(),
+    ingredients: v.optional(v.array(v.string())), // unset = not tagged, [] = none of the listed
+    deleted: v.optional(v.boolean()), // hidden everywhere, kept so past meals stay resolvable
   }).index("by_household", ["householdId"]),
 
   // Saved meals per dog, e.g. "Breakfast" = 120 g kibble + 1 scoop topper.
@@ -279,6 +291,9 @@ export default defineSchema({
     active: v.boolean(),
     endsOn: v.optional(v.string()), // YYYY-MM-DD, last day of the course (inclusive)
     endsAt: v.optional(v.number()), // when the course ends (end of endsOn, or the moment it was finished)
+    startedOn: v.optional(v.string()), // YYYY-MM-DD
+    // approximate: paused before pauses were recorded, so `from` is only the last known dose
+    pauses: v.optional(v.array(v.object({ from: v.number(), to: v.optional(v.number()), approximate: v.optional(v.boolean()) }))),
   }).index("by_dog", ["dogId"]),
 
   reminders: defineTable({
@@ -313,6 +328,44 @@ export default defineSchema({
     expiresOn: v.optional(v.string()), // YYYY-MM-DD
     notes: v.optional(v.string()),
     uploadedBy: v.id("users"),
+  }).index("by_dog", ["dogId"]),
+
+  // A day whose food was logged completely. One row per dog and day.
+  dayMarks: defineTable({
+    householdId: v.id("households"),
+    dogId: v.id("dogs"),
+    day: v.string(), // YYYY-MM-DD
+    byUserId: v.id("users"),
+  }).index("by_dog_day", ["dogId", "day"]),
+
+  trials: defineTable({
+    householdId: v.id("households"),
+    dogId: v.id("dogs"),
+    mode: trialMode,
+    ingredients: v.array(v.string()),
+    start: v.string(), // YYYY-MM-DD
+    weeks: v.number(),
+    note: v.optional(v.string()),
+    status: v.union(v.literal("active"), v.literal("finished"), v.literal("stopped")),
+    endedOn: v.optional(v.string()),
+    conclusion: v.optional(trialConclusion),
+    endNote: v.optional(v.string()),
+    reintros: v.array(v.object({ id: v.string(), ingredients: v.array(v.string()), start: v.string(), weeks: v.number() })),
+    manualSlips: v.array(v.object({ id: v.string(), day: v.string(), text: v.string() })),
+    ignoredSlips: v.array(v.string()), // ids of meal events the household says were no slip
+  }).index("by_dog", ["dogId"]),
+
+  // "Changed food" markers added by hand, and detected switches the household dismissed.
+  foodChanges: defineTable({
+    householdId: v.id("households"),
+    dogId: v.id("dogs"),
+    kind: v.union(v.literal("marker"), v.literal("dismissed")),
+    day: v.string(),
+    foodId: v.optional(v.id("foods")),
+    foodName: v.optional(v.string()),
+    previous: v.optional(v.string()),
+    note: v.optional(v.string()),
+    key: v.optional(v.string()), // dismissed: which foods the detected switch was to
   }).index("by_dog", ["dogId"]),
 
   pushSubscriptions: defineTable({

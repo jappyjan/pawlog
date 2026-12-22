@@ -67,7 +67,10 @@ export const update = mutation({
     const ev = await ctx.db.get(eventId);
     if (!ev) return;
     await requireDog(ctx, ev.dogId);
-    await ctx.db.patch(eventId, normalize(clean(rest)));
+    const fields = normalize(clean(rest));
+    // The old foods' total must not stand for new items without calories.
+    if (rest.items && ev.items?.length && fields.kcal === undefined) fields.kcal = undefined;
+    await ctx.db.patch(eventId, fields);
   },
 });
 

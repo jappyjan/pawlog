@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { clean, requireDog, requireHousehold, requireUser } from "./lib";
 import { internal } from "./_generated/api";
-import { dogMeasurements, stoolFields } from "./schema";
+import { dogMeasurements, goalDirection, stoolFields } from "./schema";
 import { filesOf } from "./documents";
 
 const dogFields = {
@@ -42,6 +42,37 @@ export const update = mutation({
     if (!fields.name) throw new ConvexError("Name is required");
     // Empty strings were mapped to undefined by clean(), which patch() treats as "remove field".
     await ctx.db.patch(dogId, fields);
+  },
+});
+
+/** Each argument: left out keeps the value, null clears it. */
+export const setGoals = mutation({
+  args: {
+    dogId: v.id("dogs"),
+    direction: v.optional(v.union(goalDirection, v.null())),
+    weightMinKg: v.optional(v.union(v.number(), v.null())),
+    weightMaxKg: v.optional(v.union(v.number(), v.null())),
+    kcalPerDay: v.optional(v.union(v.number(), v.null())),
+    treatLimitPct: v.optional(v.union(v.number(), v.null())),
+  },
+  handler: async (ctx, { dogId, direction, weightMinKg, weightMaxKg, kcalPerDay, treatLimitPct }) => {
+    const { dog } = await requireDog(ctx, dogId);
+    const next = (arg: number | null | undefined, old: number | undefined) => (arg === undefined ? old : (arg ?? undefined));
+    const min = next(weightMinKg, dog.goalWeightMinKg);
+    const max = next(weightMaxKg, dog.goalWeightMaxKg);
+    const kcal = next(kcalPerDay, dog.kcalGoalPerDay);
+    const treats = next(treatLimitPct, dog.treatLimitPct);
+    for (const kg of [min, max]) if (kg !== undefined && !(kg >= 0.3 && kg <= 150)) throw new ConvexError("That weight looks off");
+    if (min !== undefined && max !== undefined && min > max) throw new ConvexError("The minimum is above the maximum");
+    if (kcal !== undefined && !(kcal >= 50 && kcal <= 10_000)) throw new ConvexError("Calories look off");
+    if (treats !== undefined && !(treats >= 0 && treats <= 100)) throw new ConvexError("The treat limit must be between 0 and 100");
+    await ctx.db.patch(dogId, {
+      goalDirection: direction === undefined ? dog.goalDirection : (direction ?? undefined),
+      goalWeightMinKg: min,
+      goalWeightMaxKg: max,
+      kcalGoalPerDay: kcal === undefined ? undefined : Math.round(kcal),
+      treatLimitPct: treats,
+    });
   },
 });
 
@@ -113,6 +144,21 @@ export const remove = mutation({
       .withIndex("by_dog", (q) => q.eq("dogId", dogId))
       .collect())
       await ctx.db.delete(b._id);
+    for (const m of await ctx.db
+      .query("dayMarks")
+      .withIndex("by_dog_day", (q) => q.eq("dogId", dogId))
+      .collect())
+      await ctx.db.delete(m._id);
+    for (const t of await ctx.db
+      .query("trials")
+      .withIndex("by_dog", (q) => q.eq("dogId", dogId))
+      .collect())
+      await ctx.db.delete(t._id);
+    for (const c of await ctx.db
+      .query("foodChanges")
+      .withIndex("by_dog", (q) => q.eq("dogId", dogId))
+      .collect())
+      await ctx.db.delete(c._id);
     const reminders = await ctx.db
       .query("reminders")
       .withIndex("by_household_done_due", (q) => q.eq("householdId", dog.householdId))

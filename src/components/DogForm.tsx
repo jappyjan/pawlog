@@ -19,7 +19,6 @@ export type DogFormValues = {
   food: string;
   notes: string;
   walkGoalPerDay?: number;
-  kcalGoalPerDay?: number;
   measurements: Measurements;
 };
 
@@ -48,7 +47,6 @@ export function readDogForm(form: HTMLFormElement): DogFormValues {
     food: s("food"),
     notes: s("notes"),
     walkGoalPerDay: goal > 0 ? goal : undefined,
-    kcalGoalPerDay: Number(s("kcalGoalPerDay")) > 0 ? Math.round(Number(s("kcalGoalPerDay"))) : undefined,
     measurements,
   };
 }
@@ -103,10 +101,8 @@ export function DogFields({ dog, compact }: { dog?: Partial<Doc<"dogs">>; compac
             <F name="vetPhone" label={t("dog.vetPhone")} type="tel" d={dog} />
           </div>
           <h3 className="pt-2 text-sm font-bold uppercase tracking-wide text-muted">{t("dog.care")}</h3>
-          <div className="grid grid-cols-2 gap-3">
-            <F name="food" label={t("dog.food")} d={dog} placeholder={t("dog.foodPh")} />
-            <F name="kcalGoalPerDay" label={t("dog.kcalGoal")} type="number" min={0} max={10000} inputMode="numeric" d={dog} placeholder={t("dog.kcalGoalPh")} />
-          </div>
+          {/* The calorie goal lives with the other goals, so this form never overwrites it. */}
+          <F name="food" label={t("dog.food")} d={dog} placeholder={t("dog.foodPh")} />
           <h3 className="pt-2 text-sm font-bold uppercase tracking-wide text-muted">{t("dog.clothing")}</h3>
           <div className="grid grid-cols-2 gap-3">
             {MEASUREMENTS.map((k) => (

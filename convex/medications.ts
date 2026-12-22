@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { clean, requireDog } from "./lib";
+import { checkPastDay, clean, requireDog } from "./lib";
 import { completeReminder, scheduleNotification } from "./reminders";
 import { nextOccurrence } from "./schedule";
 
@@ -51,19 +51,22 @@ export const create = mutation({
     dosage: v.optional(v.string()),
     notes: v.optional(v.string()),
     schedule: v.optional(schedule),
+    startedOn: v.optional(v.string()),
   },
-  handler: async (ctx, { dogId, schedule, ...rest }) => {
+  handler: async (ctx, { dogId, schedule, startedOn, ...rest }) => {
     const { dog, userId } = await requireDog(ctx, dogId);
     const fields = clean(rest);
     if (!fields.name) throw new ConvexError("Name is required");
     const endsAt = schedule?.endsOn ? schedule.endsAt : undefined;
     const dueAts = schedule?.firstDueAts.filter((t) => endsAt === undefined || t <= endsAt) ?? [];
     if (schedule && endsAt !== undefined && !dueAts.length) throw new ConvexError("The end date is before the first dose");
+    if (startedOn && endsAt !== undefined && schedule?.endsOn && startedOn > schedule.endsOn) throw new ConvexError("The end is before the start");
     const medicationId = await ctx.db.insert("medications", {
       ...fields,
       dogId,
       householdId: dog.householdId,
       active: true,
+      startedOn: startedOn ? checkPastDay(startedOn) : undefined,
       endsOn: endsAt !== undefined ? schedule?.endsOn : undefined,
       endsAt,
     });
@@ -100,14 +103,19 @@ export const update = mutation({
     notes: v.optional(v.string()),
     /** null clears the end date (runs indefinitely). */
     end: v.union(courseEnd, v.null()),
+    /** Left out keeps it, null clears it. */
+    startedOn: v.optional(v.union(v.string(), v.null())),
   },
-  handler: async (ctx, { medicationId, end, ...rest }) => {
+  handler: async (ctx, { medicationId, end, startedOn, ...rest }) => {
     const med = await ctx.db.get(medicationId);
     if (!med) return;
     await requireDog(ctx, med.dogId);
     const fields = clean(rest);
     if (!fields.name) throw new ConvexError("Name is required");
+    const start = startedOn === undefined ? med.startedOn : startedOn;
+    if (start && end && start > end.endsOn) throw new ConvexError("The end is before the start");
     await ctx.db.patch(medicationId, fields);
+    if (startedOn !== undefined) await ctx.db.patch(medicationId, { startedOn: startedOn ? checkPastDay(startedOn) : undefined });
     const title = `${fields.name}${fields.dosage ? ` (${fields.dosage})` : ""}`;
     await setCourseEnd(ctx, { ...med, ...fields }, end, title);
   },
@@ -155,7 +163,23 @@ export const setActive = mutation({
     const med = await ctx.db.get(medicationId);
     if (!med) return;
     await requireDog(ctx, med.dogId);
-    await ctx.db.patch(medicationId, { active });
+    // Remember pauses, so long-term views can show when it was actually given.
+    let pauses = med.pauses ?? [];
+    if (med.active && !active) pauses = [...pauses.slice(-199), { from: Date.now() }];
+    else if (!med.active && active) {
+      const last = pauses.at(-1);
+      if (last && last.to === undefined) pauses = [...pauses.slice(0, -1), { ...last, to: Date.now() }];
+      else {
+        // Paused before pauses were recorded: only the last dose tells how long it was given.
+        const dose = await ctx.db
+          .query("events")
+          .withIndex("by_medication_at", (q) => q.eq("medicationId", medicationId).lte("at", Date.now()))
+          .order("desc")
+          .first();
+        pauses = [...pauses.slice(-199), { from: dose?.at ?? med._creationTime, to: Date.now(), approximate: true }];
+      }
+    }
+    await ctx.db.patch(medicationId, { active, pauses: pauses.length ? pauses : undefined });
     const reminders = await ctx.db
       .query("reminders")
       .withIndex("by_medication", (q) => q.eq("medicationId", medicationId))

@@ -27,6 +27,21 @@
   }
 }
 
+/* Paper is always light, even when the screen is dark. */
+@media print {
+  @page { size: A4; margin: 12mm; }
+  :root {
+    --color-bg: #ffffff;
+    --color-card: #ffffff;
+    --color-ink: #1a1410;
+    --color-muted: #5c534b;
+    --color-line: #d8cfc4;
+  }
+  html { color-scheme: light !important; }
+  body { min-height: 0 !important; }
+  #root > div { min-height: 0; }
+}
+
 html {
   color-scheme: light dark;
   -webkit-tap-highlight-color: transparent;
@@ -109,6 +124,9 @@ dialog.sheet[open] { animation: sheet-in 0.22s cubic-bezier(.2,.9,.3,1); }
 @utility chip-on {
   @apply border-brand bg-brand-soft text-brand-ink;
 }
+
+/* A tap on a chart must not outline it; keyboard focus still shows. */
+.recharts-wrapper :focus:not(:focus-visible) { outline: none; }
 
 /* Full-screen file viewer (native modal <dialog>). */
 dialog.viewer {
