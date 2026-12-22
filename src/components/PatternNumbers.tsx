@@ -27,11 +27,13 @@ export function PatternNumbers({ row }: { row: PatternRow }) {
   );
 }
 
-/** Whether days with the factor were worse than days without. */
-export function isWorse(row: PatternRow): boolean {
-  const { with: a, without: b } = row;
-  if (a.avg === null || b.avg === null) return false;
-  if (row.outcome.kind === "behaviour") return a.avg > b.avg;
-  if (a.loose !== b.loose) return a.loose! > b.loose!;
-  return Math.abs(a.avg - 2.5) > Math.abs(b.avg - 2.5);
+/** How many days could not be used, or may be missing food. */
+export function PatternNotes({ row }: { row: PatternRow }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {row.leftOut > 0 && <p>{t("patterns.leftOut", { count: row.leftOut })}</p>}
+      {row.unmarked > 0 && (row.factor.kind === "ingredient" || row.factor.kind === "food") && <p>{t("patterns.unmarked", { count: row.unmarked })}</p>}
+    </>
+  );
 }

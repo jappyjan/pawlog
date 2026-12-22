@@ -90,8 +90,8 @@ function List({ toggle }: { toggle: ReactNode }) {
             <span>{dayLabel(g.day)}</span>
             <span className="font-medium">{summary(g.items)}</span>
           </h2>
-          {/* A filtered list cannot tell whether the day has meals. */}
-          {!type && marks && g.day <= now && (
+          {/* Neither a filtered list nor a day that is only partly loaded can tell that a day has no meals. */}
+          {!type && marks && g.day <= now && (status === "Exhausted" || g !== groups.at(-1) || g.items.some((e) => e.type === "meal")) && (
             <div className="px-2 pb-1">
               <MarkDay day={dayKey(g.day)} marked={marks.includes(dayKey(g.day))} hasMeals={g.items.some((e) => e.type === "meal")} />
             </div>

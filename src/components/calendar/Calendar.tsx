@@ -4,6 +4,7 @@ import { useApp } from "../../lib/app";
 import { useDogData, useHouseholdDay, type DogData } from "../../lib/useDogData";
 import { addDays, addMonths, dayRange, dayToDate, monthOfDay, weekday, type Day } from "../../lib/analysis/dates";
 import { metricValue, type Metric } from "../../lib/analysis/metrics";
+import { IDEAL_STOOL_CENTRE } from "../../lib/analysis/thresholds";
 import { fmt } from "../../lib/format";
 import { dayFull, num } from "../../lib/labels";
 import { DaySheet } from "./DaySheet";
@@ -51,16 +52,16 @@ function Grid({ data, months }: { data: DogData; months: number }) {
   ];
   const selected = options.some((o) => o.key === metric) ? metric : "stool";
 
-  /** The square's text and how strong its colour is (0–1); null when nothing is logged. */
-  const value = (day: Day): { text: string; level: number } | null => {
+  /** The square's text, the same said in full, and how strong its colour is (0–1); null when nothing is logged. */
+  const value = (day: Day): { text: string; spoken: string; level: number } | null => {
     const d = data.days.get(day);
     if (!d) return null;
-    if (selected === "marked") return d.marked ? { text: "✓", level: 0.6 } : null;
+    if (selected === "marked") return d.marked ? { text: "✓", spoken: t("calendar.marked"), level: 0.6 } : null;
     if (selected === "calories") {
-      if (d.food?.unknownKcal) return { text: "?", level: 0 };
+      if (d.food?.unknownKcal) return { text: "?", spoken: t("marks.unknownKcal"), level: 0 };
       if (!d.food && !d.marked) return null;
       const kcal = d.food?.kcal ?? 0;
-      return { text: num(kcal / 100, kcal < 1000 ? 1 : 0), level: Math.min(1, kcal / ((dog.kcalGoalPerDay ?? 1000) * 1.3)) };
+      return { text: num(kcal / 100, kcal < 1000 ? 1 : 0), spoken: t("marks.kcal", { kcal: num(kcal) }), level: Math.min(1, kcal / ((dog.kcalGoalPerDay ?? 1000) * 1.3)) };
     }
     const m: Metric = selected.startsWith("b:") ? { kind: "behaviour", id: selected.slice(2) } : { kind: selected as "stool" | "walking" | "weight" };
     if (m.kind === "calories") return null;
@@ -68,13 +69,13 @@ function Grid({ data, months }: { data: DogData; months: number }) {
     if (v === null) return null;
     switch (m.kind) {
       case "behaviour":
-        return { text: num(v), level: v / 3 };
+        return { text: num(v), spoken: t("patterns.ofThree", { avg: num(v) }), level: v / 3 };
       case "stool":
-        return { text: num(v, Number.isInteger(v) ? 0 : 1), level: Math.min(1, Math.max(0, Math.abs(v - 2.5) - 0.5) / 3) };
+        return { text: num(v, Number.isInteger(v) ? 0 : 1), spoken: t("vetSummary.score", { score: num(v, Number.isInteger(v) ? 0 : 1) }), level: Math.min(1, Math.max(0, Math.abs(v - IDEAL_STOOL_CENTRE) - 0.5) / 3) };
       case "walking":
-        return { text: num(v), level: Math.min(1, v / 150) };
+        return { text: num(v), spoken: `${num(v)} min`, level: Math.min(1, v / 150) };
       case "weight":
-        return { text: num(v, 1), level: 0.25 };
+        return { text: num(v, 1), spoken: `${num(v, 1)} kg`, level: 0.25 };
     }
   };
 
@@ -117,11 +118,11 @@ function Grid({ data, months }: { data: DogData; months: number }) {
                     type="button"
                     disabled={future}
                     onClick={() => setOpen(day)}
-                    aria-label={t("calendar.dayLabel", { day: dayFull(day), value: v ? v.text : t("timeline.notLogged") })}
+                    aria-label={t("calendar.dayLabel", { day: dayFull(day), value: v ? v.spoken : t("timeline.notLogged") })}
                     className={`flex aspect-square min-w-0 flex-col items-center justify-center rounded-lg border text-center leading-tight ${v ? "border-transparent" : "border-dashed border-line"} ${day === data.today ? "ring-2 ring-brand" : ""} ${future ? "opacity-30" : ""}`}
                     style={v ? { background: `color-mix(in srgb, var(--color-brand) ${Math.round(10 + v.level * 55)}%, var(--color-card))` } : undefined}
                   >
-                    <span className="text-[10px] text-muted">{Number(day.slice(8))}</span>
+                    <span className={`text-[10px] ${v ? "text-ink" : "text-muted"}`}>{Number(day.slice(8))}</span>
                     <span className="text-xs font-bold tabular-nums">{v?.text ?? " "}</span>
                   </button>
                 );

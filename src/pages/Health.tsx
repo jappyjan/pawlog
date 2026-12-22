@@ -18,7 +18,7 @@ import type { EventType } from "../lib/events";
 export function Health() {
   const { dog } = useApp();
   const { t } = useTranslation();
-  const data = useDogData({ days: 182 });
+  const data = useDogData({ days: 182 }, { baseline: true });
   const [sheet, setSheet] = useState<EventType | null>(null);
 
   const links = [

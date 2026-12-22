@@ -7,6 +7,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { FoodChangeSheet } from "./FoodChangeSheet";
 import { useApp } from "../lib/app";
 import { useDogData, type DogData } from "../lib/useDogData";
+import { useRun } from "../lib/useSave";
 import type { Marker, SwitchView } from "../lib/analysis/switches";
 import { dayFull } from "../lib/labels";
 
@@ -73,6 +74,7 @@ function SwitchRow({ change: s, onEdit }: { change: SwitchView; onEdit?: (marker
   const { t } = useTranslation();
   const dismiss = useMutation(api.foodChanges.dismiss);
   const remove = useMutation(api.foodChanges.remove);
+  const run = useRun();
   const dismissed = s.source === "detected" && s.dismissedId;
   return (
     <li className={`flex items-center justify-between gap-2 py-2.5 ${dismissed ? "opacity-60" : ""}`}>
@@ -92,7 +94,7 @@ function SwitchRow({ change: s, onEdit }: { change: SwitchView; onEdit?: (marker
         <button
           type="button"
           className="chip shrink-0 text-xs"
-          onClick={() => void (s.dismissedId ? remove({ changeId: s.dismissedId as Id<"foodChanges"> }) : dismiss({ dogId: dog._id, day: s.day, key: s.key }))}
+          onClick={() => run(() => (s.dismissedId ? remove({ changeId: s.dismissedId as Id<"foodChanges"> }) : dismiss({ dogId: dog._id, day: s.day, key: s.key })))}
         >
           {t(s.dismissedId ? "switches.restore" : "switches.dismiss")}
         </button>

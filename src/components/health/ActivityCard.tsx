@@ -2,20 +2,22 @@ import { useTranslation } from "react-i18next";
 import type { DogData } from "../../lib/useDogData";
 import { activity } from "../../lib/analysis/summary";
 import { addDays } from "../../lib/analysis/dates";
-import { SUMMARY_DAYS } from "../../lib/analysis/thresholds";
+import type { Stat } from "../../lib/analysis/metrics";
+import { MIN_DAYS_AVERAGE, SUMMARY_DAYS } from "../../lib/analysis/thresholds";
 import { num, percent } from "../../lib/labels";
 import { stoolMeta } from "../../lib/nutrition";
 
 export function ActivityCard({ data }: { data: DogData }) {
   const { t } = useTranslation();
   const a = activity(data.days, { from: addDays(data.today, -(SUMMARY_DAYS - 1)), to: data.today });
-  const value = (v: number | null, digits = 1) => (v === null ? "–" : num(v, digits));
+  const enough = (s: Stat) => s.n >= MIN_DAYS_AVERAGE;
+  const tile = (label: string, s: Stat, digits = 1) => ({ label, value: enough(s) ? num(s.avg!, digits) : "–", sub: s.n ? t("health.avgOfDays", { count: s.n }) : undefined });
   const tiles: { label: string; value: string; sub?: string; warn?: boolean }[] = [
-    { label: t("health.walksPerDay"), value: value(a.walks.avg) },
-    { label: t("health.walkMinPerDay"), value: value(a.minutes.avg, 0) },
-    { label: t("health.poopsPerDay"), value: value(a.poops.avg) },
-    { label: t("health.avgScore"), value: value(a.score.avg), sub: a.score.avg === null ? undefined : stoolMeta(Math.round(a.score.avg))?.label },
-    { label: t("health.ideal"), value: a.idealShare === null ? "–" : percent(a.idealShare) },
+    tile(t("health.walksPerDay"), a.walks),
+    tile(t("health.walkMinPerDay"), a.minutes, 0),
+    tile(t("health.poopsPerDay"), a.poops),
+    { label: t("health.avgScore"), value: enough(a.score) ? num(a.score.avg!, 1) : "–", sub: enough(a.score) ? stoolMeta(Math.round(a.score.avg!))?.label : undefined },
+    { label: t("health.ideal"), value: enough(a.score) ? percent(a.idealShare!) : "–" },
     { label: t("stool.check"), value: a.poops.n ? num(a.warnings) : "–", sub: a.warnings ? t("health.checkSub") : undefined, warn: a.warnings > 0 },
   ];
   return (

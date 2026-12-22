@@ -3,6 +3,7 @@ import { useMutation, type useQuery } from "convex/react";
 import { Plus, X } from "lucide-react";
 import { addDays, addMonths, format } from "date-fns";
 import { api } from "../../convex/_generated/api";
+import { EARLIEST_DAY } from "../../convex/limits";
 import { Sheet } from "./Sheet";
 import { useApp } from "../lib/app";
 import { useToast } from "./Toast";
@@ -83,7 +84,7 @@ function BasicFields({ med }: { med?: Med }) {
       </div>
       <div>
         <label className="label" htmlFor="m-started">{t("meds.startedOn")}</label>
-        <input id="m-started" name="startedOn" type="date" className="input" defaultValue={med?.startedOn} max={format(new Date(), "yyyy-MM-dd")} />
+        <input id="m-started" name="startedOn" type="date" className="input" defaultValue={med?.startedOn} min={EARLIEST_DAY} max={format(new Date(), "yyyy-MM-dd")} />
       </div>
     </>
   );

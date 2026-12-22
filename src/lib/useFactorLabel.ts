@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useApp } from "./app";
 import type { DogData } from "./useDogData";
+import { nameKey } from "./analysis/foods";
 import type { Factor, FactorContext } from "./analysis/patterns";
 import { ingredientLabel, num, percent } from "./labels";
 import { treatLimit } from "./analysis/feeding";
@@ -11,7 +12,7 @@ export function useFactorLabel(data: DogData, ctx: FactorContext) {
   const { dog } = useApp();
   const { t } = useTranslation();
   // Typed foods that are not on the list keep the spelling they were logged with.
-  const typed = useMemo(() => new Map(data.entries.flatMap((e) => (e.items ?? []).map((i) => [`name:${i.name.trim().toLowerCase()}`, i.name.trim()]))), [data.entries]);
+  const typed = useMemo(() => new Map(data.entries.flatMap((e) => (e.items ?? []).map((i) => [`name:${nameKey(i.name)}`, i.name.trim()]))), [data.entries]);
   return useCallback(
     (f: Factor) => {
       switch (f.kind) {

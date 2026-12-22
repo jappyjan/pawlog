@@ -86,6 +86,8 @@ export function IngredientPicker({
           value={typed}
           maxLength={MAX_INGREDIENT_LENGTH}
           onChange={(e) => setTyped(e.target.value)}
+          // A name typed but not added must not get lost on saving.
+          onBlur={add}
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
             e.preventDefault();

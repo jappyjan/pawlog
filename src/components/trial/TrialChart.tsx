@@ -7,7 +7,7 @@ import { metricValue, stat } from "../../lib/analysis/metrics";
 import { baselineSpan, trialEnd, type Trial } from "../../lib/analysis/trial";
 import type { TrialMetric } from "../../lib/analysis/trialCompare";
 import { axis, tooltipStyle } from "../../lib/chart";
-import { dayShort, num } from "../../lib/labels";
+import { dayFull, dayShort, num } from "../../lib/labels";
 
 /** One metric as weekly averages, from the baseline to the end of the trial. */
 export function TrialChart({ data, trial, metric }: { data: DogData; trial: Trial; metric: TrialMetric }) {
@@ -17,7 +17,13 @@ export function TrialChart({ data, trial, metric }: { data: DogData; trial: Tria
   const end = trialEnd(trial, data.today);
   // Weeks count from the trial's start, so no bar mixes before and during.
   const rows: { from: Day; avg: number | null; n: number; during: boolean }[] = [];
+  let skipped = false;
   for (let from = baselineSpan(trial).from; from <= end; from = addDays(from, 7)) {
+    // Outside the trial page only the latest weeks of a long trial are loaded.
+    if (from >= trial.start && from < data.from) {
+      skipped = true;
+      continue;
+    }
     const last = addDays(from, 6);
     const s = stat(dayRange(from, last > end ? end : last).map((d) => metricValue(data.days.get(d), metric)));
     rows.push({ from, avg: s.avg === null ? null : Math.round(s.avg * 10) / 10, n: s.n, during: from >= trial.start });
@@ -43,7 +49,10 @@ export function TrialChart({ data, trial, metric }: { data: DogData; trial: Tria
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <p className="text-xs text-muted">{t("trial.chartHint")}</p>
+      <p className="text-xs text-muted">
+        {t("trial.chartHint")}
+        {skipped && ` ${t("trial.chartSkips", { date: dayFull(rows.find((r) => r.during)?.from ?? end) })}`}
+      </p>
     </figure>
   );
 }

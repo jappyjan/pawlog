@@ -4,15 +4,17 @@ import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { QuestionCard } from "./shared";
 import { Untagged } from "./Untagged";
-import { PatternNumbers, isWorse } from "../PatternNumbers";
+import { PatternNotes, PatternNumbers } from "../PatternNumbers";
 import { TrialSteps } from "../trial/TrialSteps";
 import { TrialChart } from "../trial/TrialChart";
 import { useApp } from "../../lib/app";
 import type { DogData } from "../../lib/useDogData";
 import { useFactorLabel } from "../../lib/useFactorLabel";
+import { changeFor } from "../../lib/analysis/changes";
+import { compareLink } from "../../lib/compareLink";
 import { addDays, dayRange } from "../../lib/analysis/dates";
 import { factorContext, factorsOf } from "../../lib/analysis/factors";
-import { judge, measure, WINDOWS, type Outcome, type PatternRow } from "../../lib/analysis/patterns";
+import { isWorse, judge, measure, WINDOWS, type Outcome, type PatternRow } from "../../lib/analysis/patterns";
 import { treatLimit } from "../../lib/analysis/feeding";
 import { dayFull, ingredientList } from "../../lib/labels";
 
@@ -46,17 +48,28 @@ export function AgreeCard({ data }: { data: DogData }) {
   const everyDay = names(rows.filter((r) => r.everyDay && r.factor.kind === "ingredient"));
   const judged = rows.some((r) => r.verdict !== "tooFew" && r.verdict !== "fewPeriods");
   const hasMedication = [...stands, ...possible, ...short].some((r) => r.factor.kind === "medication");
-  const answer = stands.length
-    ? t("agree.standsOut", { list: names(stands) })
-    : possible.length
-      ? t("agree.possible", { list: names(possible) })
+  // The question is about what does not agree; what goes with better days is said apart.
+  const worseStands = stands.filter(isWorse);
+  const worsePossible = possible.filter(isWorse);
+  const better = [...stands, ...possible].filter((r) => !isWorse(r));
+  const answer = worseStands.length
+    ? t("agree.standsOut", { list: names(worseStands) })
+    : worsePossible.length
+      ? t("agree.possible", { list: names(worsePossible) })
       : judged
         ? t("agree.nothing")
         : t("agree.tooFew");
+  const shortFactors = [...new Map(short.map((r) => [`${r.factor.kind}:${r.factor.id}`, r.factor])).values()];
   const trial = data.trial;
 
   return (
-    <QuestionCard question={t("agree.q", { name: dog.name })} answer={<p>{answer}</p>}>
+    <QuestionCard question={t("agree.q", { name: dog.name })} answer={
+        <>
+          <p>{answer}</p>
+          {better.length > 0 && <p className="mt-1 text-sm text-muted">{t("agree.better", { list: names(better) })}</p>}
+        </>
+      }
+    >
       {(stands.length > 0 || possible.length > 0) && (
         <ul className="mt-2 divide-y divide-line">
           {[...stands, ...possible].slice(0, 5).map((r) => (
@@ -66,6 +79,9 @@ export function AgreeCard({ data }: { data: DogData }) {
                 <span className="text-xs font-semibold text-muted">{t(`verdict.${r.verdict as "standsOut" | "possible"}`)}</span>
               </p>
               <PatternNumbers row={r} />
+              <div className="mt-1 text-xs text-muted">
+                <PatternNotes row={r} />
+              </div>
             </li>
           ))}
         </ul>
@@ -75,6 +91,13 @@ export function AgreeCard({ data }: { data: DogData }) {
           const list = short.filter((r) => r.periods === n);
           return list.length > 0 && <p key={n}>{t(n === 1 ? "agree.onePeriod" : "agree.twoPeriods", { list: names(list) })}</p>;
         })}
+        {shortFactors.map((f) => (
+          <p key={`${f.kind}:${f.id}`}>
+            <Link to={compareLink(changeFor(f, data.changes, data.switches, data.foodIndex))} className="font-semibold text-brand">
+              {t("agree.compare", { what: factorLabel(f) })}
+            </Link>
+          </p>
+        ))}
         {everyDay && <p>{t("agree.everyDay", { list: everyDay })}</p>}
         {compared > 0 && <p>{t("agree.compared", { count: compared })}</p>}
         <p>{t("agree.windows")}</p>

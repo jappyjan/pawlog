@@ -1,19 +1,21 @@
 import i18n from "../i18n";
 import type { Dog } from "./app";
 import type { DogData } from "./useDogData";
-import { goalOf, rangeText } from "../components/health/goal";
+import { goalOf, rangeText, rateText } from "../components/health/goal";
 import { age } from "./format";
-import { dayFull, dayShort, ingredientList, num, percent, signed } from "./labels";
+import { dayFull, dayShort, ingredientList, num, percent } from "./labels";
 import { addDays, dayOf, type Day } from "./analysis/dates";
 import { intakeBetween } from "./analysis/feeding";
 import { resolveItem, foodKey } from "./analysis/foods";
 import { metricValue, stat } from "./analysis/metrics";
-import { stoolWarning } from "./analysis/stool";
+import { stoolScoreOf, stoolWarning } from "./analysis/stool";
 import { trialSlips } from "./analysis/trial";
 import { weighDays, weightVerdict } from "./analysis/weight";
-import { BEHAVIOUR_HIGH, SWITCH_WINDOW } from "./analysis/thresholds";
+import { BEHAVIOUR_HIGH, SWITCH_WINDOW, WARNING_SCORE } from "./analysis/thresholds";
 
 export type Section = { title: string; lines: string[] };
+
+const MAX_TRIALS = 2;
 
 /** The first `max` lines, and how many more there were. */
 function capped(lines: string[], max: number): string[] {
@@ -35,6 +37,8 @@ export function vetSummary(dog: Dog, data: DogData, from: Day, to: Day): Section
   const entries = data.entries.filter((e) => inRange(dayOf(e.at, data.timeZone)));
   const out: Section[] = [];
   const add = (title: string, lines: string[]) => out.push({ title, lines });
+  // A period can cross a new year, and courses can be years old.
+  const date = (d: Day) => (d.slice(0, 4) === to.slice(0, 4) ? dayShort(d) : dayFull(d));
 
   // Weight and goal
   const weighins = weighDays(days);
@@ -46,7 +50,7 @@ export function vetSummary(dog: Dog, data: DogData, from: Day, to: Day): Section
       ? t("vetSummary.weightLine", { from: num(weighins[0].kg, 1), to: num(weighins.at(-1)!.kg, 1), count: weighins.length })
       : t("vetSummary.noWeight"),
     ...(goalText ? [t("vetSummary.goal", { what: goalText })] : []),
-    ...(verdict.perWeekKg !== null ? [t("vetSummary.trend", { rate: t("weightCard.rate", { grams: signed(Math.round((verdict.perWeekKg * 1000) / 10) * 10), pct: `${signed(verdict.perWeekShare! * 100, 1)}%` }) })] : []),
+    ...(verdict.perWeekKg !== null ? [t("vetSummary.trend", { rate: rateText(verdict.perWeekKg, verdict.perWeekShare!) })] : []),
   ]);
 
   // Feeding and treats
@@ -86,8 +90,9 @@ export function vetSummary(dog: Dog, data: DogData, from: Day, to: Day): Section
 
   // Food trials touching the period
   const trials = data.trials.filter((x) => x.start <= to && (x.endedOn ?? data.today) >= from);
-  for (const x of trials.slice(0, 2)) {
-    const { slips } = trialSlips(x, data.entries, data.foodIndex, data.timeZone, data.today);
+  trials.slice(0, MAX_TRIALS).forEach((x, i) => {
+    const { slips, unchecked } = trialSlips(x, data.entries, data.foodIndex, data.timeZone, data.today);
+    const unknown = unchecked.filter((u) => inRange(u.day)).length;
     const counted = slips.filter((s) => inRange(s.day) && !(s.source === "meal" && s.ignored));
     add(t("vetSummary.trial"), [
       t("vetSummary.trialLine", {
@@ -95,15 +100,17 @@ export function vetSummary(dog: Dog, data: DogData, from: Day, to: Day): Section
         date: dayFull(x.start),
         status: t(x.status === "active" ? "vetSummary.running" : x.status === "finished" ? "trial.finished" : "trial.stopped"),
       }),
-      ...x.reintros.map((r) => t("vetSummary.reintroLine", { what: ingredientList(r.ingredients), date: dayShort(r.start) })),
+      ...x.reintros.map((r) => t("vetSummary.reintroLine", { what: ingredientList(r.ingredients), date: date(r.start) })),
       t("vetSummary.slipCount", { count: counted.length }),
       ...capped(
-        counted.map((s) => `${dayShort(s.day)}: ${s.source === "meal" ? `${s.foods.join(", ")} (${ingredientList(s.ingredients)})` : clip(s.text, 60)}`),
+        counted.map((s) => `${date(s.day)}: ${s.source === "meal" ? `${s.foods.join(", ")} (${ingredientList(s.ingredients)})` : clip(s.text, 60)}`),
         4,
       ),
-      ...(x.conclusion ? [t("vetSummary.conclusion", { what: t(`trial.${x.conclusion}`) })] : []),
+      ...(unknown ? [t("trial.unchecked", { count: unknown })] : []),
+      ...(x.conclusion && x.status !== "active" ? [t("vetSummary.conclusion", { what: t(`trial.${x.conclusion}`) })] : []),
+      ...(i === MAX_TRIALS - 1 && trials.length > MAX_TRIALS ? [t("vetSummary.moreTrials", { count: trials.length - MAX_TRIALS })] : []),
     ]);
-  }
+  });
 
   // Medications
   const meds = data.periods
@@ -112,10 +119,10 @@ export function vetSummary(dog: Dog, data: DogData, from: Day, to: Day): Section
     .map((p) => {
       const line = t("vetSummary.medLine", {
         name: p.deleted ? t("factor.deletedMed") : [p.name, data.medications.find((m) => m.id === p.medicationId)?.dosage].filter(Boolean).join(" "),
-        from: dayShort(p.from),
-        to: p.ongoing ? t("vetSummary.ongoing") : dayShort(p.to),
+        from: dayFull(p.from),
+        to: p.ongoing ? t("vetSummary.ongoing") : dayFull(p.to),
       });
-      return p.approximate ? `${line} ${t("vetSummary.approxStart")}` : line;
+      return [line, p.approximate && t("vetSummary.approxStart"), p.approximateEnd && t("vetSummary.approxEnd")].filter(Boolean).join(" ");
     });
   add(t("vetSummary.medications"), meds.length ? capped(meds, 6) : [t("vetSummary.noMeds")]);
 
@@ -135,12 +142,13 @@ export function vetSummary(dog: Dog, data: DogData, from: Day, to: Day): Section
     .filter((e) => (e.type === "poop" || e.poop) && stoolWarning(e))
     .sort((a, b) => b.at - a.at)
     .map((e) => {
+      const score = stoolScoreOf(e) ?? 0;
       const what = [
         e.stoolColor === "black" || e.stoolColor === "red" ? t(`stool.color.${e.stoolColor}`) : null,
         ...(e.stoolFlags ?? []).filter((f) => f === "blood" || f === "worms").map((f) => t(`stool.flag.${f as "blood" | "worms"}`)),
-        (e.stoolScore ?? 0) >= 6 ? t("vetSummary.score", { score: e.stoolScore }) : null,
+        score >= WARNING_SCORE ? t("vetSummary.score", { score }) : null,
       ].filter(Boolean);
-      return `${dayShort(dayOf(e.at, data.timeZone))}${what.length ? ` (${what.join(", ")})` : ""}`;
+      return `${date(dayOf(e.at, data.timeZone))}${what.length ? ` (${what.join(", ")})` : ""}`;
     });
   add(t("vetSummary.stool"), [
     scores.n ? t("vetSummary.stoolLine", { avg: num(scores.avg!, 1), loose, count: scores.n }) : t("vetSummary.noStool"),
@@ -151,7 +159,7 @@ export function vetSummary(dog: Dog, data: DogData, from: Day, to: Day): Section
   const visits = entries
     .filter((e) => e.type === "vet" || e.type === "symptom")
     .sort((a, b) => b.at - a.at)
-    .map((e) => [`${dayShort(dayOf(e.at, data.timeZone))} ${t(`change.${e.type as "vet" | "symptom"}`)}`, clip(e.notes ?? "")].filter(Boolean).join(": "));
+    .map((e) => [`${date(dayOf(e.at, data.timeZone))} ${t(`change.${e.type as "vet" | "symptom"}`)}`, clip(e.notes ?? "")].filter(Boolean).join(": "));
   add(t("vetSummary.visits"), visits.length ? capped(visits, 7) : [t("vetSummary.noVisits")]);
 
   return out;

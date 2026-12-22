@@ -4,11 +4,13 @@ import { useTranslation } from "react-i18next";
 import { useApp } from "../lib/app";
 import { useDogData, type DogData } from "../lib/useDogData";
 import { useFactorLabel } from "../lib/useFactorLabel";
+import { compareLink } from "../lib/compareLink";
 import { PageHeader } from "../components/PageHeader";
-import { PatternNumbers, isWorse } from "../components/PatternNumbers";
+import { PatternNotes, PatternNumbers } from "../components/PatternNumbers";
+import { changeFor } from "../lib/analysis/changes";
 import { addDays } from "../lib/analysis/dates";
 import { factorContext, factorsOf } from "../lib/analysis/factors";
-import { patterns, WINDOWS, type Outcome, type PatternRow } from "../lib/analysis/patterns";
+import { isWorse, patterns, WINDOWS, type Outcome, type PatternRow } from "../lib/analysis/patterns";
 import { treatLimit } from "../lib/analysis/feeding";
 
 const DAYS = 365;
@@ -89,7 +91,7 @@ function Results({ data }: { data: DogData }) {
       {usable.length === 0 && <p className="card p-4 text-sm text-muted">{t("patterns.empty")}</p>}
       <ul className="space-y-3">
         {shown.map((r) => (
-          <Row key={`${r.factor.kind}:${r.factor.id}`} row={r} label={factorLabel(r.factor)} />
+          <Row key={`${r.factor.kind}:${r.factor.id}`} row={r} label={factorLabel(r.factor)} change={changeFor(r.factor, data.changes, data.switches, data.foodIndex)} />
         ))}
       </ul>
       {!all && usable.length > shown.length && (
@@ -101,13 +103,13 @@ function Results({ data }: { data: DogData }) {
   );
 }
 
-function Row({ row, label }: { row: PatternRow; label: string }) {
+function Row({ row, label, change }: { row: PatternRow; label: string; change?: string }) {
   const { t } = useTranslation();
   const verdict =
     row.everyDay ? "everyDay" : row.verdict === "fewPeriods" ? (row.periods === 2 ? "twoPeriods" : "onePeriod") : row.verdict;
   const notable = row.verdict === "standsOut" || row.verdict === "possible";
   return (
-    <li className={`card p-4 ${row.verdict === "tooFew" && !row.everyDay ? "opacity-70" : ""}`}>
+    <li className={`card p-4 ${row.verdict === "tooFew" && !row.noDaysWithout ? "opacity-70" : ""}`}>
       <p className="flex flex-wrap items-baseline justify-between gap-x-2">
         <span className="min-w-0 break-words font-bold">{label}</span>
         <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${notable ? "bg-brand-soft text-brand-ink" : "text-muted"}`}>
@@ -117,13 +119,12 @@ function Row({ row, label }: { row: PatternRow; label: string }) {
       </p>
       <PatternNumbers row={row} />
       <div className="mt-1 space-y-0.5 text-xs text-muted">
-        {row.everyDay && <p>{t("patterns.noDays")}</p>}
-        {row.leftOut > 0 && <p>{t("patterns.leftOut", { count: row.leftOut })}</p>}
-        {row.unmarked > 0 && (row.factor.kind === "ingredient" || row.factor.kind === "food") && <p>{t("patterns.unmarked", { count: row.unmarked })}</p>}
+        {row.noDaysWithout && <p>{t("patterns.noDays")}</p>}
+        <PatternNotes row={row} />
         {row.factor.kind === "medication" && notable && <p>{t("agree.med")}</p>}
       </div>
       {row.verdict === "fewPeriods" && (
-        <Link to="/compare" className="mt-1 inline-block text-sm font-semibold text-brand">{t("patterns.beforeAfter")}</Link>
+        <Link to={compareLink(change)} className="mt-1 inline-block text-sm font-semibold text-brand">{t("patterns.beforeAfter")}</Link>
       )}
     </li>
   );

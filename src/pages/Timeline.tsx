@@ -148,7 +148,7 @@ function buildLanes(data: DogData, bins: Bucket[], from: Day, t: TFunction): Lan
     read: (i) =>
       periods
         .filter((p) => overlaps(p, bins[i]))
-        .map((p) => p.name)
+        .map((p) => [p.name, p.approximate && t("vetSummary.approxStart"), p.approximateEnd && t("vetSummary.approxEnd")].filter(Boolean).join(" "))
         .join(", ") || t("timeline.none"),
     draw: (x) =>
       periods.map((p, k) => {
@@ -164,7 +164,7 @@ function buildLanes(data: DogData, bins: Bucket[], from: Day, t: TFunction): Lan
   for (const p of data.periods) {
     if (p.to < from) continue;
     const name = p.deleted ? t("factor.deletedMed") : p.name;
-    meds.set(p.medicationId, [...(meds.get(p.medicationId) ?? []), { name, from: p.from, to: p.to }]);
+    meds.set(p.medicationId, [...(meds.get(p.medicationId) ?? []), { name, from: p.from, to: p.to, approximate: p.approximate, approximateEnd: p.approximateEnd }]);
   }
   for (const [id, periods] of meds) out.push(periodLane(`med:${id}`, `${t("timeline.medication")}: ${periods[0].name}`, periods, COLORS.med));
 
@@ -174,14 +174,14 @@ function buildLanes(data: DogData, bins: Bucket[], from: Day, t: TFunction): Lan
     if (e.type === "vet" || e.type === "symptom") marks.push({ day: dayOf(e.at, data.timeZone), kind: e.type, text: e.notes ?? "" });
   }
   for (const c of data.changes) {
-    if (c.kind === "trialStart" || c.kind === "reintro" || c.kind === "trialEnd") marks.push({ day: c.day, kind: c.kind, text: ingredientList(c.name.split(", ")) });
+    if (c.kind === "trialStart" || c.kind === "reintro" || c.kind === "trialEnd") marks.push({ day: c.day, kind: c.kind, text: ingredientList(c.ingredients ?? []) });
   }
   const trials = data.trials.map((x) => ({ from: x.start, to: x.endedOn ?? data.today }));
   const inBucket = (i: number) => marks.filter((m) => m.day >= bins[i].from && m.day <= bins[i].to);
   out.push({
     key: "events",
     title: t("timeline.events"),
-    legend: `■ ${t("change.vet")} · ○ ${t("change.symptom")} · ▲ ${t("change.trialStart")}`,
+    legend: `■ ${t("change.vet")} · ○ ${t("change.symptom")} · ▲ ${t("timeline.trialMark")}`,
     height: 22,
     read: (i) =>
       inBucket(i)

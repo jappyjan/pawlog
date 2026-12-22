@@ -8,6 +8,7 @@ import { useToast } from "../Toast";
 import { useApp } from "../../lib/app";
 import { useNow } from "../../lib/useNow";
 import { ago, dayLabel, fmt, time } from "../../lib/format";
+import { dayFull } from "../../lib/labels";
 
 export function MedsCard() {
   const { dog } = useApp();
@@ -58,7 +59,7 @@ function MedRow({ m, ended }: { m: Med; ended: boolean }) {
             {t("meds.lastGiven", { ago: ago(m.lastDoseAt) })}
             {m.active && !ended && next && <> · {t("meds.next", { when: `${dayLabel(next.dueAt)} ${time(next.dueAt)}` })}</>}
             {!m.active && !ended && ` · ${t("meds.paused")}`}
-            {m.endsOn && ` · ${ended ? t("meds.ended") : t("meds.ends", { date: fmt(new Date(`${m.endsOn}T00:00`), "d MMM yyyy") })}`}
+            {m.endsOn && ` · ${ended ? t("meds.ended") : t("meds.ends", { date: dayFull(m.endsOn) })}`}
           </span>
           {m.notes && <span className="block text-sm text-muted">{m.notes}</span>}
         </span>

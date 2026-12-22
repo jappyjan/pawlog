@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Copy, Printer } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { EARLIEST_DAY } from "../../convex/limits";
 import { useApp } from "../lib/app";
 import { useDogData, useHouseholdDay, type DogData } from "../lib/useDogData";
 import { PageHeader } from "../components/PageHeader";
@@ -19,8 +20,9 @@ export function VetSummaryPage() {
   const { today } = useHouseholdDay();
   const [period, setPeriod] = useState<PeriodKey>("m3");
   const [custom, setCustom] = useState({ from: addDays(today, -27), to: today });
-  const to = period === "custom" && custom.to && custom.to < today ? custom.to : today;
-  const from = period === "custom" ? (custom.from && custom.from <= to ? custom.from : to) : addDays(today, -(PERIODS[period] - 1));
+  // While a year is being typed the field holds dates like 0002-05-03; those are not used.
+  const to = period === "custom" && custom.to >= EARLIEST_DAY && custom.to < today ? custom.to : today;
+  const from = period === "custom" ? (custom.from >= EARLIEST_DAY && custom.from <= to ? custom.from : to) : addDays(today, -(PERIODS[period] - 1));
   // The weight trend needs the weeks before the period's end too.
   const trend = addDays(to, -TREND_DAYS);
   const recent = addDays(today, -181);
@@ -43,7 +45,7 @@ export function VetSummaryPage() {
             {(["from", "to"] as const).map((k) => (
               <div key={k} className="min-w-0">
                 <label className="label" htmlFor={`vs-${k}`}>{t(`vetSummary.${k}`)}</label>
-                <input id={`vs-${k}`} type="date" className="input" max={today} value={custom[k]} onChange={(e) => setCustom({ ...custom, [k]: e.target.value })} />
+                <input id={`vs-${k}`} type="date" className="input" min={EARLIEST_DAY} max={today} value={custom[k]} onChange={(e) => setCustom({ ...custom, [k]: e.target.value })} />
               </div>
             ))}
           </div>

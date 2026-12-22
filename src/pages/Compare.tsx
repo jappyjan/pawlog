@@ -1,13 +1,13 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useApp } from "../lib/app";
 import { useDogData, type DogData } from "../lib/useDogData";
 import { PageHeader } from "../components/PageHeader";
 import { addDays } from "../lib/analysis/dates";
 import { overlapping, windowsAround, type ChangeEvent } from "../lib/analysis/beforeAfter";
-import { compareBehaviour, compareStool, compareWalking, compareWeight, type Comparison, type Span, type StoolComparison } from "../lib/analysis/compare";
-import { intakeBetween } from "../lib/analysis/feeding";
-import { BEFORE_AFTER_DAYS, MIN_DAYS_SIDE } from "../lib/analysis/thresholds";
+import { compareBehaviour, compareCalories, compareStool, compareWalking, compareWeight, type Comparison, type Span, type StoolComparison } from "../lib/analysis/compare";
+import { BEFORE_AFTER_DAYS } from "../lib/analysis/thresholds";
 import { dayFull, ingredientList, num, percent } from "../lib/labels";
 
 const LISTED_DAYS = 365;
@@ -15,8 +15,9 @@ const LISTED_DAYS = 365;
 export function ComparePage() {
   const { t } = useTranslation();
   const [older, setOlder] = useState(false);
+  const [params] = useSearchParams();
   // Outside Compare, which is unmounted while older changes load.
-  const [id, setId] = useState("");
+  const [id, setId] = useState(params.get("change") ?? "");
   const [size, setSize] = useState<number>(28);
   // Loaded past the listed year, so the oldest change still has its whole "before" window.
   const data = useDogData(older ? { all: true } : { days: LISTED_DAYS + Math.max(...BEFORE_AFTER_DAYS) });
@@ -32,7 +33,7 @@ export function ComparePage() {
 function useChangeText() {
   const { t } = useTranslation();
   return (c: ChangeEvent) => {
-    const name = c.kind === "trialStart" || c.kind === "trialEnd" || c.kind === "reintro" ? ingredientList(c.name.split(", ")) : c.name || (c.kind === "medStart" || c.kind === "medEnd" ? t("factor.deletedMed") : "");
+    const name = c.ingredients ? ingredientList(c.ingredients) : c.name || (c.kind === "medStart" || c.kind === "medEnd" ? t("factor.deletedMed") : "");
     return [t(`change.${c.kind}`), name.length > 60 ? `${name.slice(0, 60)}…` : name].filter(Boolean).join(": ");
   };
 }
@@ -94,18 +95,18 @@ function Compare({ data, older, onOlder, id, setId, size, setSize }: { data: Dog
         {w.shortened && <p className="text-sm">{t("compare.shortened", { count: w.days })}</p>}
         {others.length > 0 && (
           <ul className="space-y-1 rounded-xl bg-amber-500/15 p-3 text-sm">
-            {others.slice(0, 8).map((c) => (
+            {others.map((c) => (
               <li key={c.id} className="break-words">⚠️ {t("compare.overlap", { what: changeText(c), date: date(c) })}</li>
             ))}
           </ul>
         )}
       </section>
-      <Results data={data} before={w.before} after={w.after} />
+      <Results data={data} before={w.before} after={w.after} medication={chosen.kind === "medStart"} />
     </>
   );
 }
 
-function Results({ data, before, after }: { data: DogData; before: Span; after: Span }) {
+function Results({ data, before, after, medication }: { data: DogData; before: Span; after: Span; medication: boolean }) {
   const { t } = useTranslation();
   type Row = { key: string; name: string; result: Comparison | StoolComparison; format: (v: number, side: "before" | "after") => string; weighIns?: boolean; note?: string };
   const rows: Row[] = data.behaviours
@@ -120,17 +121,13 @@ function Results({ data, before, after }: { data: DogData; before: Span; after: 
   });
   rows.push({ key: "weight", name: t("compare.weight"), result: compareWeight(data.days, before, after), format: (v) => `${num(v, 1)} kg`, weighIns: true });
 
-  // Calories have their own rules (marked days, unknowns), shared with the feeding card.
-  const intake = [before, after].map((s) => intakeBetween(data.days, s.from, s.to > data.today ? data.today : s.to, data.today));
-  const kcal = intake.map((i) => ({ avg: i.avg, n: i.days.length }));
-  const enough = kcal.every((k) => k.n >= MIN_DAYS_SIDE);
-  const delta = enough && kcal[0].avg ? (kcal[1].avg! - kcal[0].avg) / kcal[0].avg : 0;
+  const calories = compareCalories(data.days, before, after, data.today);
   rows.push({
     key: "calories",
     name: t("compare.calories"),
-    result: { before: kcal[0], after: kcal[1], change: !enough ? null : delta >= 0.05 ? "up" : delta <= -0.05 ? "down" : "same" },
+    result: calories,
     format: (v) => `${num(v)} kcal`,
-    note: intake.some((i) => i.mode === "estimate" && i.days.length) ? t("compare.estimate") : undefined,
+    note: calories.estimate ? t("compare.estimate") : undefined,
   });
   rows.push({ key: "walking", name: t("compare.walking"), result: compareWalking(data.days, before, after), format: (v) => `${num(v)} min` });
 
@@ -163,6 +160,7 @@ function Results({ data, before, after }: { data: DogData; before: Span; after: 
           </li>
         ))}
       </ul>
+      {medication && <p className="text-xs text-muted">{t("agree.med")}</p>}
     </section>
   );
 }

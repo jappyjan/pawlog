@@ -25,7 +25,7 @@ export function MarkDaysSheet({ data, open, onClose }: { data: DogData; open: bo
                     <span className="block font-semibold">{dayLong(day)}</span>
                     <span className="block text-sm text-muted">
                       {d?.food
-                        ? [t("marks.meals", { count: d.food.meals }), t("marks.kcal", { kcal: num(d.food.kcal) }), d.food.unknownKcal && t("marks.unknownKcal")].filter(Boolean).join(" · ")
+                        ? [t("marks.meals", { count: d.food.meals }), d.food.unknownKcal ? t("marks.unknownKcal") : t("marks.kcal", { kcal: num(d.food.kcal) })].join(" · ")
                         : t("marks.noMeals")}
                     </span>
                   </span>

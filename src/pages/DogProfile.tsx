@@ -31,6 +31,7 @@ export function DogProfile() {
   const [addOpen, setAddOpen] = useState(false);
   const [goalsOpen, setGoalsOpen] = useState(false);
   const goal = goalOf(dog);
+  const weightGoal = [goal.direction && t(`goals.${goal.direction}`), rangeText(goal)].filter(Boolean).join(", ");
 
   return (
     <div className="space-y-5">
@@ -70,13 +71,12 @@ export function DogProfile() {
         <div className="flex items-center justify-between gap-2">
           <h2 className="min-w-0 font-bold">{t("goals.heading")}</h2>
           <button type="button" className="btn-soft shrink-0 px-3 py-2 text-sm" onClick={() => setGoalsOpen(true)}>
-            <Target className="size-4" /> {goal.direction || rangeText(goal) || dog.kcalGoalPerDay ? t("common.edit") : t("goals.set")}
+            <Target className="size-4" /> {weightGoal || dog.kcalGoalPerDay ? t("common.edit") : t("goals.set")}
           </button>
         </div>
         <p className="mt-1 break-words text-sm text-muted">
           {[
-            goal.direction && t(`goals.${goal.direction}`),
-            rangeText(goal),
+            weightGoal && t("goals.weightLine", { what: weightGoal }),
             dog.kcalGoalPerDay && t("goals.kcalLine", { kcal: num(dog.kcalGoalPerDay) }),
             t("goals.treatLine", { pct: percent(treatLimit(dog.treatLimitPct)) }),
           ]

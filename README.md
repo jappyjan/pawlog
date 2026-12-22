@@ -14,7 +14,7 @@ Everything runs on free tiers: the Convex free plan, plus any static host (Verce
 - **Stool tracking** (optional): a 1–7 fecal score (2 is ideal), color, and signs such as mucus, blood, worms or straining, on poops and on walks. Warning signs get a *Check* badge. Health shows the average score, the share of ideal stools and a count of warnings.
 - **History**: everything, grouped by day, with filters, or as a calendar with one square per day. Tap an entry to edit or delete it, or add a past one.
 - **Health**: four questions, each answered in a sentence or two before any chart: how is the dog doing, is the weight going where you want, are you feeding the right amount, and does some food or medication go with bad stool or behaviour. Below them: walks and digestion, medications with dose schedules and a *Give* button, and vet visits.
-- **Goals**: weight direction and range, calories a day and a treat limit.
+- **Goals**: weight direction and range, calories a day and a treat limit. Days in the long-term views follow the household's timezone, which Settings can change.
 - **Food trials**: allow only certain ingredients or avoid some, with a warning (never a block) before something that breaks the trial is logged, slips, reintroductions and a comparison with the time before.
 - **Looking back**: a timeline of everything on one time axis, before-and-after comparisons around a change (food switch, medication, vet visit, trial), patterns across ingredients, foods, medications and walks, and a one-page summary for the vet that prints or copies as text. All of it says how many days it counted and calls missing data unknown; none of it is a diagnosis.
 - **Behaviours**: keep an eye on things like paw licking, scratching or head shaking (your own, or quick-add suggestions). One tap notes how bad it is (none / mild / moderate / severe), or add a past entry with a note. Each card shows the 14-day average, *better* / *worse* against the 14 days before, and a day-by-day strip; the detail view has a weekly chart.
@@ -47,7 +47,7 @@ npx convex env set VAPID_SUBJECT     mailto:you@example.com
 
 To try the long-term views with made-up data, `node scripts/seed-synthetic.mjs` adds three fictional dogs (a year of history, a sparse log, a new dog) to a **local** deployment and prints the sign-in. It refuses any other address.
 
-`npm run test:smoke` runs an end-to-end check against the running deployment. It covers two users, invite-code join, walks, meds, reminder roll-over, and access control.
+`npm run test:smoke` runs an end-to-end check against the running deployment. It covers two users, invite-code join, walks, meds, reminder roll-over, goals, food tags, trials, food changes, the monthly reads behind the long-term views, dog deletion, and that another household can neither read nor change any of it.
 
 ## Deploying
 
@@ -115,6 +115,7 @@ convex/            backend: schema, queries/mutations, scheduler, push (Node act
   schema.ts        users, households, memberships, dogs, events, foods, medications, reminders, documents,
                    behaviours, day marks, food trials, food changes, pushSubscriptions
   analysis.ts      bounded reads for the long-term views (one UTC month per query)
+  limits.ts, ingredients.ts   limits and the ingredient list, shared with the client
   auth.ts          Convex Auth (username/password components)
   reminders.ts     reminder CRUD + scheduled `fire` → push
   schedule.ts      tz/DST-safe next-occurrence math

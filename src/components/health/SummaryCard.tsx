@@ -14,28 +14,29 @@ export function SummaryCard({ data }: { data: DogData }) {
   const { days, today, trial } = data;
   const rows: { key: string; status: Status; title: string; detail?: string }[] = [];
 
-  const weight = weightVerdict(weighDays(days), goalOf(dog), today);
+  const weight = weightVerdict(weighDays(days, data.from), goalOf(dog), today);
   const share = weight.perWeekShare;
   rows.push({
     key: "weight",
     status: weight.ok === null ? "noData" : weight.ok ? "ok" : "watch",
-    title: t(weight.vet ? "summary.weight_vet" : `summary.weight_${weight.state}`),
+    title: t(weight.vet ? "summary.weight_vet" : weight.state === "past" ? (weight.position === "below" ? "summary.weight_pastBelow" : "summary.weight_pastAbove") : `summary.weight_${weight.state}`),
     detail:
       share === null
         ? weight.latest
-          ? t("weightCard.fewData")
+          ? `${t("weightCard.basis", { count: weight.count })} ${t("weightCard.fewData")}`
           : t("weightCard.none", { name: dog.name })
-        : weight.trend === "flat"
-          ? t("summary.level")
-          : t(share < 0 ? "summary.losing" : "summary.gaining", { pct: `${num(Math.abs(share) * 100, 1)}%` }),
+        : [
+            weight.trend === "flat" ? t("summary.level") : t(share < 0 ? "summary.losing" : "summary.gaining", { pct: `${num(Math.abs(share) * 100, 1)}%` }),
+            t("summary.weighIns", { count: weight.count }),
+          ].join(" · "),
   });
 
   const window = feedingWindow(days, today);
   const intake = intakeBetween(days, window.from, window.to, today);
-  const feeding = feedingVerdict({ direction: dog.goalDirection, trend: weight.trend, intake, goal: dog.kcalGoalPerDay });
+  const feeding = feedingVerdict({ direction: dog.goalDirection, trend: weight.trend, position: weight.position, intake, goal: dog.kcalGoalPerDay });
   const feedingStatus: Status =
     feeding.ok !== null ? (feeding.ok ? "ok" : "watch") : feeding.answer === "paper" && feeding.vsGoal ? (feeding.vsGoal === "on" ? "ok" : "watch") : "noData";
-  const estimate = intake.mode === "estimate" ? ` (${t("summary.estimate")})` : "";
+  const basis = `${t("summary.daysOnly", { count: intake.days.length })}${intake.mode === "estimate" ? ` (${t("summary.estimate")})` : ""}`;
   rows.push({
     key: "feeding",
     status: feedingStatus,
@@ -43,7 +44,7 @@ export function SummaryCard({ data }: { data: DogData }) {
     detail:
       intake.avg === null
         ? t("feeding.noData", { name: dog.name })
-        : `${t("summary.feedingDetail", { kcal: num(intake.avg) })}${dog.kcalGoalPerDay ? t("summary.feedingGoal", { kcal: num(dog.kcalGoalPerDay) }) : ""}${estimate}${dog.goalDirection ? "" : ` · ${t("summary.noGoal")}`}`,
+        : [`${t("summary.feedingDetail", { kcal: num(intake.avg) })}${dog.kcalGoalPerDay ? t("summary.feedingGoal", { kcal: num(dog.kcalGoalPerDay) }) : ""}`, basis, !dog.goalDirection && t("summary.noGoal")].filter(Boolean).join(" · "),
   });
 
   const limit = treatLimit(dog.treatLimitPct);
@@ -52,7 +53,7 @@ export function SummaryCard({ data }: { data: DogData }) {
     key: "treats",
     status: treats === null ? "noData" : treats > limit + 1e-9 ? "watch" : "ok",
     title: t(treats === null ? "summary.treats" : treats > limit + 1e-9 ? "summary.treatsHigh" : "summary.treatsOk"),
-    detail: treats === null ? undefined : `${t("summary.treatsDetail", { share: percent(treats), limit: percent(limit) })}${estimate}`,
+    detail: treats === null ? undefined : `${t("summary.treatsDetail", { share: percent(treats), limit: percent(limit) })} · ${basis}`,
   });
 
   for (const b of data.behaviours.filter((x) => !x.archived)) {

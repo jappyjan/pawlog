@@ -48,11 +48,12 @@ function Body({ data, day }: { data: DogData; day: Day }) {
     .map((b) => [b.name, t("patterns.ofThree", { avg: num(d!.behaviour.get(b._id)!) })]);
   const stool = metricValue(d, { kind: "stool" });
   const weight = metricValue(d, { kind: "weight" });
+  const minutes = metricValue(d, { kind: "walking" });
   const values: [string, string][] = [
     ...(behaviourValues as [string, string][]),
     ...(stool !== null ? [[t("calendar.stool"), num(stool, Number.isInteger(stool) ? 0 : 1)] as [string, string]] : []),
-    ...(d?.walk ? [[t("calendar.walking"), t("calendar.walks", { count: d.walk.n, min: num(d.walk.minutes) })] as [string, string]] : []),
-    ...(d?.food ? [[t("calendar.calories"), d.food.unknownKcal ? "?" : num(d.food.kcal)] as [string, string]] : []),
+    ...(d?.walk ? [[t("calendar.walking"), minutes === null ? t("calendar.walksOnly", { count: d.walk.n }) : t("calendar.walks", { count: d.walk.n, min: num(minutes) })] as [string, string]] : []),
+    ...(d?.food ? [[t("calendar.calories"), d.food.unknownKcal ? t("marks.unknownKcal") : t("marks.kcal", { kcal: num(d.food.kcal) })] as [string, string]] : []),
     ...(weight !== null ? [[t("calendar.weight"), num(weight, 1)] as [string, string]] : []),
   ];
   const medName = (id: string) => data.medications.find((m) => m.id === id)?.name ?? t("factor.deletedMed");

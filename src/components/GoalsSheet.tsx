@@ -5,7 +5,7 @@ import { api } from "../../convex/_generated/api";
 import { useApp } from "../lib/app";
 import { Sheet } from "./Sheet";
 import { useToast } from "./Toast";
-import { errorMessage } from "../lib/format";
+import { useSave } from "../lib/useSave";
 import { parseOptionalNumber } from "../lib/number";
 import { DEFAULT_TREAT_LIMIT_PCT } from "../lib/analysis/thresholds";
 import type { Direction } from "../lib/analysis/weight";
@@ -27,6 +27,7 @@ function GoalsForm({ onDone }: { onDone: () => void }) {
   const { dog } = useApp();
   const { t, i18n } = useTranslation();
   const toast = useToast();
+  const { save, busy } = useSave(onDone);
   const setGoals = useMutation(api.dogs.setGoals);
   const [direction, setDirection] = useState<Direction | null>(dog.goalDirection ?? null);
 
@@ -40,7 +41,7 @@ function GoalsForm({ onDone }: { onDone: () => void }) {
   return (
     <form
       className="space-y-4"
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
         const fd = new FormData(e.currentTarget);
         const [min, max, kcal, treat] = ["min", "max", "kcal", "treat"].map((k) => parseOptionalNumber(String(fd.get(k) ?? ""), { whole: k === "kcal" }));
@@ -50,20 +51,7 @@ function GoalsForm({ onDone }: { onDone: () => void }) {
           toast({ text: t("goals.notANumber", { field: t(`goals.${(["min", "max", "kcal", "treat"] as const)[bad]}`) }), error: true });
           return;
         }
-        try {
-          await setGoals({
-            dogId: dog._id,
-            direction,
-            weightMinKg: min,
-            weightMaxKg: max,
-            kcalPerDay: kcal,
-            treatLimitPct: treat,
-          });
-          toast({ text: t("common.saved") });
-          onDone();
-        } catch (err) {
-          toast({ text: errorMessage(err), error: true });
-        }
+        void save(() => setGoals({ dogId: dog._id, direction, weightMinKg: min, weightMaxKg: max, kcalPerDay: kcal, treatLimitPct: treat }));
       }}
     >
       <fieldset>
@@ -84,7 +72,7 @@ function GoalsForm({ onDone }: { onDone: () => void }) {
         {field("treat", t("goals.treat"), dog.treatLimitPct, t("goals.treatDefault", { pct: DEFAULT_TREAT_LIMIT_PCT }))}
       </div>
       <p className="text-xs text-muted">{t("goals.hint")}</p>
-      <button className="btn-primary w-full">{t("common.save")}</button>
+      <button className="btn-primary w-full" disabled={busy}>{t("common.save")}</button>
     </form>
   );
 }

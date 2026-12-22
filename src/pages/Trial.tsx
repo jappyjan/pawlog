@@ -1,33 +1,39 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { Pencil, Plus, Tag, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { useApp } from "../lib/app";
-import { useDogData, type DogData } from "../lib/useDogData";
+import { useDogData, useHouseholdDay, useTrials, type DogData } from "../lib/useDogData";
+import { useRun, useSave } from "../lib/useSave";
 import { Sheet } from "../components/Sheet";
-import { useToast } from "../components/Toast";
-import { TagForm } from "../components/health/Untagged";
-import { FoodSheet } from "../components/FoodSheet";
 import { TrialSheet, type StoredTrial, type TrialForm } from "../components/trial/TrialSheet";
+import { WouldBreak } from "../components/trial/WouldBreak";
 import { TrialSteps } from "../components/trial/TrialSteps";
 import { TrialChart } from "../components/trial/TrialChart";
 import { PageHeader } from "../components/PageHeader";
-import { dayOf } from "../lib/analysis/dates";
-import { resolveItem } from "../lib/analysis/foods";
-import { checkItems, reintroSpans, trialSlips } from "../lib/analysis/trial";
+import { addDays, type Day } from "../lib/analysis/dates";
+import { reintroSpans, trialEnd, trialSlips } from "../lib/analysis/trial";
 import { trialComparison, type TrialMetric } from "../lib/analysis/trialCompare";
 import { compareBehaviour, compareStool, type Comparison, type StoolComparison } from "../lib/analysis/compare";
-import { MIN_DAYS_SIDE } from "../lib/analysis/thresholds";
-import type { FoodInfo } from "../lib/analysis/types";
-import { errorMessage } from "../lib/format";
-import { dayFull, ingredientLabel, ingredientList, num, percent } from "../lib/labels";
+import { BASELINE_DAYS, MIN_DAYS_SIDE } from "../lib/analysis/thresholds";
+import { dayFull, ingredientList, num, percent } from "../lib/labels";
+
+/** Slips and unchecked meals listed before "show all". */
+const LISTED = 50;
 
 export function TrialPage() {
   const { dog } = useApp();
   const { t } = useTranslation();
-  const data = useDogData({ days: 182 });
+  const trials = useTrials();
+  const start = trials?.find((x) => x.status === "active")?.start;
+  const { today } = useHouseholdDay();
+  // The whole trial and its baseline, however long it runs.
+  const from = [addDays(today, -181), ...(start ? [addDays(start, -BASELINE_DAYS)] : [])].sort()[0];
+  const data = useDogData({ from });
+  const allow = useMutation(api.trials.allow);
+  const run = useRun();
   const [form, setForm] = useState<TrialForm | null>(null);
   const trial = data?.trial;
   const past = data?.trials.filter((x) => x.status !== "active") ?? [];
@@ -65,9 +71,15 @@ export function TrialPage() {
             </div>
             <p className="mt-2 text-xs text-muted">{t("trial.vetHint")}</p>
           </section>
-          {trial.mode === "only" && <WouldBreak data={data} trial={trial} />}
-          <Comparisons data={data} trial={trial} />
-          <Slips data={data} trial={trial} />
+          {trial.mode === "only" && (
+            <WouldBreak className="card p-4" data={data} trial={trial} onAllow={(ingredients) => run(() => allow({ trialId: trial.id as Id<"trials">, ingredients }))} />
+          )}
+          <section className="card p-4">
+            <Comparisons data={data} trial={trial} />
+          </section>
+          <section className="card p-4">
+            <Slips data={data} trial={trial} />
+          </section>
         </>
       )}
       {data && past.length > 0 && <Past data={data} trials={past} />}
@@ -89,87 +101,17 @@ function Rule({ trial }: { trial: StoredTrial }) {
 function Delete({ trial }: { trial: StoredTrial }) {
   const { t } = useTranslation();
   const remove = useMutation(api.trials.remove);
+  const run = useRun();
   return (
     <button
       type="button"
       className="chip text-red-600 dark:text-red-400"
       onClick={() => {
-        if (confirm(t("trial.deleteConfirm"))) void remove({ trialId: trial.id as Id<"trials"> });
+        if (confirm(t("trial.deleteConfirm"))) run(() => remove({ trialId: trial.id as Id<"trials"> }));
       }}
     >
       <Trash2 className="size-3.5" aria-hidden /> {t("trial.delete")}
     </button>
-  );
-}
-
-/** Food eaten since the start that an "only these" trial does not cover, with one-tap fixes. */
-function WouldBreak({ data, trial }: { data: DogData; trial: StoredTrial }) {
-  const { t } = useTranslation();
-  const toast = useToast();
-  const update = useMutation(api.trials.update);
-  const [tagging, setTagging] = useState<FoodInfo | null>(null);
-  const [adding, setAdding] = useState<string | null>(null);
-  const rows = new Map<string, { name: string; food?: FoodInfo; bad: string[] | null }>();
-  for (const e of data.entries) {
-    if (e.type !== "meal" || e.appetite === "none") continue;
-    const day = dayOf(e.at, data.timeZone);
-    if (day < trial.start) continue;
-    for (const item of e.items ?? []) {
-      const food = resolveItem(item, data.foodIndex);
-      const check = checkItems(trial, [item], data.foodIndex, day);
-      const bad = check.unknown.length ? null : (check.breaks[0]?.ingredients ?? []);
-      if (bad?.length === 0) continue;
-      rows.set(food?.id ?? item.name.toLowerCase(), { name: food?.name ?? item.name, food, bad });
-    }
-  }
-
-  const allow = async (ingredients: string[]) => {
-    try {
-      await update({
-        trialId: trial.id as Id<"trials">,
-        mode: trial.mode,
-        ingredients: [...trial.ingredients, ...ingredients],
-        start: trial.start,
-        weeks: trial.weeks,
-        note: trial.note,
-      });
-    } catch (e) {
-      toast({ text: errorMessage(e), error: true });
-    }
-  };
-
-  if (!rows.size && !tagging && adding === null) return null;
-  return (
-    <section className="card p-4">
-      <h2 className="font-bold">{t("trial.wouldBreak")}</h2>
-      <ul className="divide-y divide-line">
-        {[...rows].map(([key, r]) => (
-          <li key={key} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-            <span className="min-w-0">
-              <span className="block break-words text-sm font-semibold">{r.name}</span>
-              <span className="block break-words text-xs text-muted">{r.bad ? ingredientList(r.bad) : t("trial.unknown")}</span>
-            </span>
-            {r.bad ? (
-              <button type="button" className="chip text-xs" onClick={() => void allow(r.bad!)}>
-                {t("trial.allow", { what: r.bad.map(ingredientLabel).join(", ") })}
-              </button>
-            ) : r.food ? (
-              <button type="button" className="chip text-xs" onClick={() => setTagging(r.food!)}>
-                <Tag className="size-3.5" aria-hidden /> {t("trial.tagIt")}
-              </button>
-            ) : (
-              <button type="button" className="chip text-xs" onClick={() => setAdding(r.name)}>
-                <Plus className="size-3.5" aria-hidden /> {t("untagged.addFood")}
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      <Sheet open={tagging !== null} onClose={() => setTagging(null)} title={t("food.tagTitle", { name: tagging?.name ?? "" })}>
-        {tagging && <TagForm key={tagging.id} food={tagging} onDone={() => setTagging(null)} />}
-      </Sheet>
-      <FoodSheet open={adding !== null} onClose={() => setAdding(null)} initialName={adding ?? undefined} />
-    </section>
   );
 }
 
@@ -210,7 +152,7 @@ function Comparisons({ data, trial }: { data: DogData; trial: StoredTrial }) {
   ];
   const reintros = trial.reintros;
   return (
-    <section className="card p-4">
+    <>
       <h2 className="font-bold">{t("trial.compareTitle")}</h2>
       {behaviours.length === 0 && <p className="text-sm text-muted">{t("trial.nothingTracked")}</p>}
       <ul className="divide-y divide-line">
@@ -240,7 +182,7 @@ function Comparisons({ data, trial }: { data: DogData; trial: StoredTrial }) {
               <h3 className="min-w-0 break-words text-sm font-bold">
                 {t("trial.reintroCompare", { what: ingredientList(r.ingredients) })} · {t("trial.since", { date: dayFull(r.start) })}
               </h3>
-              <RemoveReintro trial={trial} id={r.id} />
+              {trial.status === "active" && <RemoveReintro trial={trial} id={r.id} />}
             </div>
             {metrics.map(({ metric, name }) => {
               const result = metric.kind === "stool" ? compareStool(data.days, spans.before, spans.after) : compareBehaviour(data.days, metric.id, spans.before, spans.after);
@@ -259,15 +201,22 @@ function Comparisons({ data, trial }: { data: DogData; trial: StoredTrial }) {
         );
       })}
       <p className="mt-2 text-xs text-muted">{t("agree.vetNote")}</p>
-    </section>
+    </>
   );
 }
 
 function RemoveReintro({ trial, id }: { trial: StoredTrial; id: string }) {
   const { t } = useTranslation();
   const remove = useMutation(api.trials.removeReintro);
+  const run = useRun();
   return (
-    <button type="button" className="chip shrink-0 text-xs" onClick={() => void remove({ trialId: trial.id as Id<"trials">, id })}>
+    <button
+      type="button"
+      className="chip shrink-0 text-xs"
+      onClick={() => {
+        if (confirm(t("trial.removeReintroConfirm"))) run(() => remove({ trialId: trial.id as Id<"trials">, id }));
+      }}
+    >
       {t("trial.removeSlip")}
     </button>
   );
@@ -275,15 +224,15 @@ function RemoveReintro({ trial, id }: { trial: StoredTrial; id: string }) {
 
 function Slips({ data, trial }: { data: DogData; trial: StoredTrial }) {
   const { t } = useTranslation();
-  const toast = useToast();
-  const add = useMutation(api.trials.addSlip);
+  const run = useRun();
   const remove = useMutation(api.trials.removeSlip);
   const ignore = useMutation(api.trials.ignoreSlip);
   const [adding, setAdding] = useState(false);
+  const [all, setAll] = useState(false);
   const trialId = trial.id as Id<"trials">;
   const { slips, unchecked } = trialSlips(trial, data.entries, data.foodIndex, data.timeZone, data.today);
   return (
-    <section className="card p-4">
+    <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="min-w-0 font-bold">{t("trial.slips")}</h2>
         <button type="button" className="btn-soft shrink-0 px-3 py-2 text-sm" onClick={() => setAdding(true)}>
@@ -292,7 +241,7 @@ function Slips({ data, trial }: { data: DogData; trial: StoredTrial }) {
       </div>
       {slips.length === 0 && <p className="mt-1 text-sm text-muted">{t("trial.noSlips")}</p>}
       <ul className="divide-y divide-line">
-        {slips.map((s) => (
+        {slips.slice(0, all ? undefined : LISTED).map((s) => (
           <li key={s.id} className={`flex flex-wrap items-center justify-between gap-2 py-2.5 ${s.source === "meal" && s.ignored ? "opacity-60" : ""}`}>
             <span className="min-w-0">
               <span className="block text-sm font-semibold">{dayFull(s.day)}</span>
@@ -303,71 +252,79 @@ function Slips({ data, trial }: { data: DogData; trial: StoredTrial }) {
               </span>
             </span>
             {s.source === "meal" ? (
-              <button type="button" className="chip text-xs" onClick={() => void ignore({ trialId, eventId: s.id as Id<"events">, ignored: !s.ignored })}>
+              <button type="button" className="chip text-xs" onClick={() => run(() => ignore({ trialId, eventId: s.id as Id<"events">, ignored: !s.ignored }))}>
                 {t(s.ignored ? "trial.countAgain" : "trial.notSlip")}
               </button>
             ) : (
-              <button type="button" className="chip text-xs" onClick={() => void remove({ trialId, id: s.id })}>
+              <button type="button" className="chip text-xs" onClick={() => run(() => remove({ trialId, id: s.id }))}>
                 {t("trial.removeSlip")}
               </button>
             )}
           </li>
         ))}
       </ul>
+      {!all && slips.length > LISTED && (
+        <button type="button" className="text-sm font-semibold text-brand" onClick={() => setAll(true)}>
+          {t("switches.showAll", { n: slips.length })}
+        </button>
+      )}
       {unchecked.length > 0 && (
         <details className="mt-2">
           <summary className="cursor-pointer text-sm font-semibold">{t("trial.unchecked", { count: unchecked.length })}</summary>
           <p className="text-xs text-muted">{t("trial.uncheckedHint")}</p>
           <ul className="mt-1 space-y-1 text-sm">
-            {unchecked.slice(0, 50).map((u) => (
+            {unchecked.slice(0, LISTED).map((u) => (
               <li key={u.id} className="break-words">
                 {dayFull(u.day)}: {u.foods.filter(Boolean).join(", ") || t("trial.noName")}
               </li>
             ))}
+            {unchecked.length > LISTED && <li>{t("vetSummary.more", { count: unchecked.length - LISTED })}</li>}
           </ul>
         </details>
       )}
       <Sheet open={adding} onClose={() => setAdding(false)} title={t("trial.addSlip")}>
-        {adding && (
-          <form
-            className="space-y-4"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const fd = new FormData(e.currentTarget);
-              try {
-                await add({ trialId, day: String(fd.get("day")), text: String(fd.get("text")) });
-                setAdding(false);
-              } catch (err) {
-                toast({ text: errorMessage(err), error: true });
-              }
-            }}
-          >
-            <div>
-              <label className="label" htmlFor="slip-day">{t("switches.date")}</label>
-              <input id="slip-day" name="day" type="date" className="input" defaultValue={data.today} min={trial.start} max={data.today} required />
-            </div>
-            <div>
-              <label className="label" htmlFor="slip-text">{t("trial.slipWhat")}</label>
-              <input id="slip-text" name="text" className="input" maxLength={200} placeholder={t("trial.slipPh")} required />
-            </div>
-            <button className="btn-primary w-full">{t("common.save")}</button>
-          </form>
-        )}
+        {adding && <SlipForm trial={trial} last={trialEnd(trial, data.today)} onDone={() => setAdding(false)} />}
       </Sheet>
-    </section>
+    </>
+  );
+}
+
+function SlipForm({ trial, last, onDone }: { trial: StoredTrial; last: Day; onDone: () => void }) {
+  const { t } = useTranslation();
+  const add = useMutation(api.trials.addSlip);
+  const { save, busy } = useSave(onDone);
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        void save(() => add({ trialId: trial.id as Id<"trials">, day: String(fd.get("day")), text: String(fd.get("text")) }));
+      }}
+    >
+      <div>
+        <label className="label" htmlFor="slip-day">{t("switches.date")}</label>
+        <input id="slip-day" name="day" type="date" className="input" defaultValue={last} min={trial.start} max={last} required />
+      </div>
+      <div>
+        <label className="label" htmlFor="slip-text">{t("trial.slipWhat")}</label>
+        <input id="slip-text" name="text" className="input" maxLength={200} placeholder={t("trial.slipPh")} required />
+      </div>
+      <button className="btn-primary w-full" disabled={busy}>{t("common.save")}</button>
+    </form>
   );
 }
 
 function Past({ data, trials }: { data: DogData; trials: StoredTrial[] }) {
   const { t } = useTranslation();
-  const toast = useToast();
+  const run = useRun();
   const reopen = useMutation(api.trials.reopen);
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <section className="card p-4">
       <h2 className="font-bold">{t("trial.past")}</h2>
       <ul className="divide-y divide-line">
         {trials.map((x) => {
-          const info = x as StoredTrial & { conclusion?: "cameBack" | "noChange" | "unclear"; endNote?: string };
           return (
             <li key={x.id} className="py-3">
               <p className="break-words font-semibold">{t(x.mode === "only" ? "trial.onlyList" : "trial.avoidList", { list: ingredientList(x.ingredients) })}</p>
@@ -375,25 +332,47 @@ function Past({ data, trials }: { data: DogData; trials: StoredTrial[] }) {
                 {t("trial.ran", { from: dayFull(x.start), to: dayFull(x.endedOn ?? data.today) })} · {t(x.status === "finished" ? "trial.finished" : "trial.stopped")}
               </p>
               <p className="break-words text-sm">
-                {info.conclusion ? t(`trial.${info.conclusion}`) : t("trial.noConclusion")}
-                {info.endNote && ` · ${info.endNote}`}
+                {x.conclusion ? t(`trial.${x.conclusion}`) : t("trial.noConclusion")}
+                {x.endNote && ` · ${x.endNote}`}
               </p>
+              {x.note && <p className="whitespace-pre-wrap break-words text-sm text-muted">{x.note}</p>}
               <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" className="chip text-xs" aria-expanded={open === x.id} onClick={() => setOpen(open === x.id ? null : x.id)}>
+                  {t(open === x.id ? "trial.hideDetails" : "trial.showDetails")}
+                </button>
                 {!data.trial && (
                   <button
                     type="button"
                     className="chip text-xs"
-                    onClick={() => void reopen({ trialId: x.id as Id<"trials"> }).catch((e) => toast({ text: errorMessage(e), error: true }))}
+                    onClick={() => run(() => reopen({ trialId: x.id as Id<"trials"> }))}
                   >
                     {t("trial.reopen")}
                   </button>
                 )}
                 <Delete trial={x} />
               </div>
+              {open === x.id && <PastDetails trial={x} />}
             </li>
           );
         })}
       </ul>
     </section>
+  );
+}
+
+/** How a past trial compared, and its slips; loaded only when asked for. */
+function PastDetails({ trial }: { trial: StoredTrial }) {
+  const { t } = useTranslation();
+  const data = useDogData({ from: addDays(trial.start, -BASELINE_DAYS), to: trial.endedOn });
+  if (!data) return <p className="mt-2 text-sm text-muted" role="status">{t("common.loading")}</p>;
+  return (
+    <div className="mt-3 space-y-4 rounded-xl border border-line p-3">
+      <div>
+        <Comparisons data={data} trial={trial} />
+      </div>
+      <div>
+        <Slips data={data} trial={trial} />
+      </div>
+    </div>
   );
 }
