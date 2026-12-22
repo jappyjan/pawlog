@@ -43,7 +43,7 @@ export function SummaryCard({ data }: { data: DogData }) {
     detail:
       intake.avg === null
         ? t("feeding.noData", { name: dog.name })
-        : `${t("summary.feedingDetail", { kcal: num(intake.avg) })}${dog.kcalGoalPerDay ? t("summary.feedingGoal", { kcal: num(dog.kcalGoalPerDay) }) : ""}${estimate}`,
+        : `${t("summary.feedingDetail", { kcal: num(intake.avg) })}${dog.kcalGoalPerDay ? t("summary.feedingGoal", { kcal: num(dog.kcalGoalPerDay) }) : ""}${estimate}${dog.goalDirection ? "" : ` · ${t("summary.noGoal")}`}`,
   });
 
   const limit = treatLimit(dog.treatLimitPct);

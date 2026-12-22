@@ -125,6 +125,9 @@ dialog.sheet[open] { animation: sheet-in 0.22s cubic-bezier(.2,.9,.3,1); }
   @apply border-brand bg-brand-soft text-brand-ink;
 }
 
+/* A tap on a chart must not outline it; keyboard focus still shows. */
+.recharts-wrapper :focus:not(:focus-visible) { outline: none; }
+
 /* Full-screen file viewer (native modal <dialog>). */
 dialog.viewer {
   position: fixed;

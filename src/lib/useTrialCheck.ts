@@ -21,7 +21,8 @@ export function useTrialCheck() {
     (items: Item[] | undefined, at: number = Date.now()): FoodCheck | null => {
       if (!foods || !Number.isFinite(at)) return null;
       const day = dayOf(at, timeZone);
-      const trial = trials?.find((t) => coversDay(t, day, today));
+      // Once a trial is over, its last day no longer warns.
+      const trial = trials?.find((t) => coversDay(t, day, today) && (t.status === "active" || day !== t.endedOn));
       if (!trial) return null;
       const check = items?.length ? checkItems(trial, items, index, day) : { breaks: [], unknown: [""] };
       return check.breaks.length || check.unknown.length ? check : null;

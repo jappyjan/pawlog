@@ -232,7 +232,7 @@ function EventForm({ kind, event, past, onDone, meal0 }: { kind: Kind; event?: D
           } else {
             const id = await log({ dogId: dog._id, type, ...fields });
             const items = type === "meal" ? mealArgs(meal, foods).items : [];
-            done(id, kindLabel(kind, t), type === "meal" ? warningText(check(items, fields.at)) : undefined);
+            done(id, kindLabel(kind, t), type === "meal" && meal.appetite !== "none" ? warningText(check(items, fields.at)) : undefined);
           }
         } catch (err) {
           toast({ text: errorMessage(err), error: true });

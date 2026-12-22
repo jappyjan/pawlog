@@ -92,7 +92,8 @@ export function MealFields({
   const total = value.rows.reduce((s, r) => s + (rowKcal(r, foods) ?? 0), 0);
   const items = mealArgs(value, foods).items;
   // A saved meal has no date: it is judged as if eaten now.
-  const warning = items.length && value.appetite !== "none" ? check(items, at) : null;
+  // A meal without any food is one of unknown ingredients.
+  const warning = (items.length || !preset) && value.appetite !== "none" ? check(items, at) : null;
 
   return (
     <div className="space-y-4">

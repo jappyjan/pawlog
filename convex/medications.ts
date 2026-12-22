@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { checkDay, clean, requireDog } from "./lib";
+import { checkPastDay, clean, requireDog } from "./lib";
 import { completeReminder, scheduleNotification } from "./reminders";
 import { nextOccurrence } from "./schedule";
 
@@ -65,7 +65,7 @@ export const create = mutation({
       dogId,
       householdId: dog.householdId,
       active: true,
-      startedOn: startedOn ? checkDay(startedOn) : undefined,
+      startedOn: startedOn ? checkPastDay(startedOn) : undefined,
       endsOn: endsAt !== undefined ? schedule?.endsOn : undefined,
       endsAt,
     });
@@ -112,7 +112,7 @@ export const update = mutation({
     const fields = clean(rest);
     if (!fields.name) throw new ConvexError("Name is required");
     await ctx.db.patch(medicationId, fields);
-    if (startedOn !== undefined) await ctx.db.patch(medicationId, { startedOn: startedOn ? checkDay(startedOn) : undefined });
+    if (startedOn !== undefined) await ctx.db.patch(medicationId, { startedOn: startedOn ? checkPastDay(startedOn) : undefined });
     const title = `${fields.name}${fields.dosage ? ` (${fields.dosage})` : ""}`;
     await setCourseEnd(ctx, { ...med, ...fields }, end, title);
   },

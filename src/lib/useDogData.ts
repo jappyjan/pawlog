@@ -8,7 +8,7 @@ import { addDays, addMonths, dayOf, monthOfDay, type Day } from "./analysis/date
 import { buildDays } from "./analysis/days";
 import { indexFoods } from "./analysis/foods";
 import { medicationDays, medicationPeriods } from "./analysis/meds";
-import { switchesSince } from "./analysis/switches";
+import { knownSwitches } from "./analysis/switches";
 import { changeEvents } from "./analysis/changes";
 import { BASELINE_DAYS, SWITCH_LOOKBACK_DAYS } from "./analysis/thresholds";
 import type { BehaviourEntry, Entry, FoodInfo } from "./analysis/types";
@@ -108,7 +108,8 @@ export function useDogData(range: Range) {
     const periods = medicationPeriods(overview.medications, entries, timeZone, today);
     const markers = changes.filter((c) => c.kind === "marker").map((c) => ({ id: c._id as string, day: c.day, foodId: c.foodId as string | undefined, foodName: c.foodName ?? "", previous: c.previous, note: c.note }));
     const dismissals = changes.filter((c) => c.kind === "dismissed").map((c) => ({ id: c._id as string, day: c.day, key: c.key ?? "" }));
-    const switches = switchesSince(log.entries, foodIndex, timeZone, today, loadFrom, markers, dismissals);
+    const known = knownSwitches(log.entries, foodIndex, timeZone, today, markers, dismissals);
+    const switches = known.filter((s) => s.day >= loadFrom);
     return {
       from: loadFrom,
       today,
@@ -124,6 +125,8 @@ export function useDogData(range: Range) {
       trials,
       trial,
       switches,
+      /** Also the switches and markers from before the range. */
+      knownSwitches: known,
       changes: changeEvents({ switches, periods, entries, trials, timeZone, today }),
     };
   }, [log, loadFrom, overview, foods, marks, changes, trials, trial, timeZone, today]);

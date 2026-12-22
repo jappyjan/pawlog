@@ -156,7 +156,7 @@ function buildLanes(data: DogData, bins: Bucket[], from: Day, t: TFunction): Lan
       }),
   });
 
-  const food = foodPeriods(data.switches, mainFoodDays(data.entries, data.foodIndex, data.timeZone, data.today), from, data.today);
+  const food = foodPeriods(data.knownSwitches, mainFoodDays(data.entries, data.foodIndex, data.timeZone, data.today), from, data.today);
   out.push(periodLane("food", t("timeline.food"), food, COLORS.food));
 
   const meds = new Map<string, Period[]>();

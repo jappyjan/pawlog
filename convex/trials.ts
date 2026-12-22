@@ -154,7 +154,7 @@ export const addSlip = mutation({
     const what = bounded(text, 200);
     if (!what) throw new ConvexError("Name is required");
     if (trial.manualSlips.length >= MAX_SLIPS) throw new ConvexError("Too many entries");
-    checkDay(day);
+    if (checkDay(day) < trial.start) throw new ConvexError("That is before the trial started");
     await ctx.db.patch(trialId, { manualSlips: [...trial.manualSlips, { id: newId(), day: checkPastDay(day), text: what }] });
   },
 });

@@ -70,7 +70,7 @@ export function DogProfile() {
         <div className="flex items-center justify-between gap-2">
           <h2 className="min-w-0 font-bold">{t("goals.heading")}</h2>
           <button type="button" className="btn-soft shrink-0 px-3 py-2 text-sm" onClick={() => setGoalsOpen(true)}>
-            <Target className="size-4" /> {goal.direction || rangeText(goal) || dog.kcalGoalPerDay ? t("goals.edit") : t("goals.set")}
+            <Target className="size-4" /> {goal.direction || rangeText(goal) || dog.kcalGoalPerDay ? t("common.edit") : t("goals.set")}
           </button>
         </div>
         <p className="mt-1 break-words text-sm text-muted">

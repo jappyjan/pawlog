@@ -5,7 +5,8 @@ import { trialComparison } from "./trialCompare";
 import { addDays, dayRange } from "./dates";
 import { indexFoods } from "./foods";
 import { medicationDays, medicationPeriods, type MedInfo } from "./meds";
-import { detectSwitches, mainFoodDays, mergeSwitches, switchesSince } from "./switches";
+import { detectSwitches, knownSwitches, mainFoodDays, mergeSwitches } from "./switches";
+import { foodPeriods } from "./timeline";
 import { ago, at, build, entry, food, item, meal, note, TODAY, TZ } from "./testkit";
 import { checkItems, latestSpan, reintroSpans, substituteSpans, trialSlips, trialStep, type Trial } from "./trial";
 import type { Entry } from "./types";
@@ -55,10 +56,18 @@ describe("food switches", () => {
     expect(s).toEqual([expect.objectContaining({ day: ago(20), approximate: true })]);
   });
 
-  test("a switch at the start of a view is found from the history before it", () => {
+  test("a switch at the start of a view needs the history before it", () => {
     const entries = [...fed(60, 31, () => ["A"]), ...fed(30, 0, () => ["B"])];
-    expect(switchesSince(entries, index, TZ, TODAY, ago(31), [], [])).toEqual([expect.objectContaining({ day: ago(30), previous: "A" })]);
-    expect(switchesSince(entries, index, TZ, TODAY, ago(29), [], [])).toEqual([]);
+    expect(knownSwitches(entries, index, TZ, TODAY, [], [])).toEqual([expect.objectContaining({ day: ago(30), previous: "A" })]);
+    expect(knownSwitches(entries.filter((e) => e.at >= at(ago(30))), index, TZ, TODAY, [], [])).toEqual([]);
+  });
+
+  test("the food lane follows markers from before the range and ignores a rejected change", () => {
+    const main = mainFoodDays([...fed(60, 41, () => ["A"]), ...fed(40, 0, () => ["B"])], index, TZ, TODAY);
+    const marker = { id: "m", day: ago(90), foodName: "Marked" };
+    expect(foodPeriods(mergeSwitches([], [marker], []), main, ago(50), TODAY)).toEqual([{ name: "Marked", from: ago(50), to: TODAY, approximate: false }]);
+    const rejected = mergeSwitches(detectSwitches(main), [], [{ id: "x", day: ago(40), key: "B" }]);
+    expect(foodPeriods(rejected, main, ago(50), TODAY)).toEqual([{ name: "A", from: ago(50), to: TODAY }]);
   });
 
   test("treats and supplements are not main foods", () => {

@@ -104,10 +104,9 @@ export function mergeSwitches(detected: FoodSwitch[], markers: Marker[], dismiss
 }
 
 /**
- * The switches to show in a view that starts on `from`. `entries` must reach back before
- * that day: a switch is only recognised against what was eaten before it.
+ * Every switch these meals show, and every marker, newest first. `entries` must reach back
+ * before the range a view shows: a switch is only recognised against what was eaten before it.
  */
-export function switchesSince(entries: Entry[], foods: FoodIndex, timeZone: string, today: Day, from: Day, markers: Marker[], dismissals: Dismissal[]): SwitchView[] {
-  const detected = detectSwitches(mainFoodDays(entries, foods, timeZone, today));
-  return mergeSwitches(detected, markers, dismissals).filter((s) => s.day >= from);
+export function knownSwitches(entries: Entry[], foods: FoodIndex, timeZone: string, today: Day, markers: Marker[], dismissals: Dismissal[]): SwitchView[] {
+  return mergeSwitches(detectSwitches(mainFoodDays(entries, foods, timeZone, today)), markers, dismissals);
 }

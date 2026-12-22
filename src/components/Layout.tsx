@@ -1,6 +1,6 @@
-import { NavLink, Outlet, Link } from "react-router";
+import { NavLink, Outlet, Link, useLocation, useNavigationType } from "react-router";
 import { Bell, CalendarClock, FileText, HeartPulse, House, ListOrdered, Settings, ChevronDown, WifiOff } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { useApp } from "../lib/app";
@@ -31,7 +31,18 @@ function useOnline() {
   return online;
 }
 
+/** A page opens at its top; going back keeps the browser's restored position. */
+function useScrollToTop() {
+  const { pathname } = useLocation();
+  const type = useNavigationType();
+  useLayoutEffect(() => {
+    if (type !== "POP") window.scrollTo(0, 0);
+    // Only a new page scrolls, not a new query on the same one.
+  }, [pathname]);
+}
+
 export function Layout() {
+  useScrollToTop();
   const { dog, dogs, setDogId } = useApp();
   const { t } = useTranslation();
   const online = useOnline();

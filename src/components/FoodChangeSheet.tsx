@@ -59,7 +59,7 @@ function Form({ marker, onDone }: { marker?: Marker; onDone: () => void }) {
         try {
           if (marker) await update({ changeId: marker.id as Id<"foodChanges">, ...fields });
           else await add({ dogId: dog._id, ...fields });
-          toast({ text: [t("common.saved"), warningText(warning)].filter(Boolean).join(" · ") });
+          toast({ text: [t("common.saved"), warningText(warning)].filter(Boolean).join(" · "), long: !!warning });
           onDone();
         } catch (err) {
           toast({ text: errorMessage(err), error: true });

@@ -9,6 +9,7 @@ import { useDogData, type DogData } from "../lib/useDogData";
 import { Sheet } from "../components/Sheet";
 import { useToast } from "../components/Toast";
 import { TagForm } from "../components/health/Untagged";
+import { FoodSheet } from "../components/FoodSheet";
 import { TrialSheet, type StoredTrial, type TrialForm } from "../components/trial/TrialSheet";
 import { TrialSteps } from "../components/trial/TrialSteps";
 import { TrialChart } from "../components/trial/TrialChart";
@@ -107,6 +108,7 @@ function WouldBreak({ data, trial }: { data: DogData; trial: StoredTrial }) {
   const toast = useToast();
   const update = useMutation(api.trials.update);
   const [tagging, setTagging] = useState<FoodInfo | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
   const rows = new Map<string, { name: string; food?: FoodInfo; bad: string[] | null }>();
   for (const e of data.entries) {
     if (e.type !== "meal" || e.appetite === "none") continue;
@@ -136,7 +138,7 @@ function WouldBreak({ data, trial }: { data: DogData; trial: StoredTrial }) {
     }
   };
 
-  if (!rows.size && !tagging) return null;
+  if (!rows.size && !tagging && adding === null) return null;
   return (
     <section className="card p-4">
       <h2 className="font-bold">{t("trial.wouldBreak")}</h2>
@@ -151,12 +153,14 @@ function WouldBreak({ data, trial }: { data: DogData; trial: StoredTrial }) {
               <button type="button" className="chip text-xs" onClick={() => void allow(r.bad!)}>
                 {t("trial.allow", { what: r.bad.map(ingredientLabel).join(", ") })}
               </button>
+            ) : r.food ? (
+              <button type="button" className="chip text-xs" onClick={() => setTagging(r.food!)}>
+                <Tag className="size-3.5" aria-hidden /> {t("trial.tagIt")}
+              </button>
             ) : (
-              r.food && (
-                <button type="button" className="chip text-xs" onClick={() => setTagging(r.food!)}>
-                  <Tag className="size-3.5" aria-hidden /> {t("trial.tagIt")}
-                </button>
-              )
+              <button type="button" className="chip text-xs" onClick={() => setAdding(r.name)}>
+                <Plus className="size-3.5" aria-hidden /> {t("untagged.addFood")}
+              </button>
             )}
           </li>
         ))}
@@ -164,6 +168,7 @@ function WouldBreak({ data, trial }: { data: DogData; trial: StoredTrial }) {
       <Sheet open={tagging !== null} onClose={() => setTagging(null)} title={t("food.tagTitle", { name: tagging?.name ?? "" })}>
         {tagging && <TagForm key={tagging.id} food={tagging} onDone={() => setTagging(null)} />}
       </Sheet>
+      <FoodSheet open={adding !== null} onClose={() => setAdding(null)} initialName={adding ?? undefined} />
     </section>
   );
 }
@@ -197,7 +202,6 @@ function ChangeLabel({ change }: { change: Comparison["change"] }) {
 }
 
 function Comparisons({ data, trial }: { data: DogData; trial: StoredTrial }) {
-  const { dog } = useApp();
   const { t } = useTranslation();
   const behaviours = data.behaviours.filter((b) => !b.archived);
   const metrics: { metric: TrialMetric; name: string }[] = [
@@ -255,7 +259,6 @@ function Comparisons({ data, trial }: { data: DogData; trial: StoredTrial }) {
         );
       })}
       <p className="mt-2 text-xs text-muted">{t("agree.vetNote")}</p>
-      <span className="sr-only">{dog.name}</span>
     </section>
   );
 }

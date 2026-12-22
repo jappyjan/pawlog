@@ -91,7 +91,7 @@ function Answer({ verdict, intake, weight }: { verdict: FeedingVerdict; intake: 
       break;
     case "noData":
       lines.push(t("feeding.noData", { name }));
-      if (!dog.goalDirection) lines.push(t("feeding.needGoal"));
+      if (!dog.goalDirection) lines.push(t("feeding.needGoalToo"));
       break;
     default:
       lines.push(t(`feeding.${verdict.answer}`, { name }));
@@ -123,7 +123,8 @@ function Chart({ data }: { data: DogData }) {
     const treats = mean(used.map((d) => d.treatKcal));
     return { week, meals: meals === null ? null : Math.round(meals), treats: treats === null ? null : Math.round(treats), estimate: !marked.length, n: used.length };
   });
-  if (rows.every((r) => r.n === 0)) return null;
+  // Days marked without meals alone would leave an empty frame.
+  if (rows.every((r) => !r.meals && !r.treats)) return null;
   const goal = dog.kcalGoalPerDay;
 
   return (
@@ -135,7 +136,7 @@ function Chart({ data }: { data: DogData }) {
             <XAxis dataKey="week" tickFormatter={(w: string) => dayShort(w)} interval="preserveStartEnd" minTickGap={16} {...axis} />
             <YAxis allowDecimals={false} domain={[0, (max: number) => Math.ceil(Math.max(max, goal ?? 0) / 100) * 100]} {...axis} />
             <Tooltip {...tooltipStyle} labelFormatter={(w) => t("feeding.weekOf", { date: dayShort(String(w)) })} formatter={(v, name) => [`${num(Number(v))} kcal`, name]} />
-            {goal ? <ReferenceLine y={goal} label={{ value: t("feeding.goalLine", { kcal: num(goal) }), position: "insideTopRight", fontSize: 11, fill: "var(--color-ink)" }} stroke="var(--color-ink)" strokeDasharray="5 4" /> : null}
+            {goal ? <ReferenceLine y={goal} stroke="var(--color-ink)" strokeDasharray="5 4" /> : null}
             <Bar name={t("feeding.meals")} dataKey="meals" stackId="kcal" fill="#f97316" isAnimationActive={false}>
               {rows.map((r) => (
                 <Cell key={r.week} fillOpacity={r.estimate ? 0.45 : 1} />
@@ -156,6 +157,11 @@ function Chart({ data }: { data: DogData }) {
         <li className="flex items-center gap-1.5">
           <span className="size-3 rounded-sm bg-[#7c3aed]" aria-hidden /> {t("feeding.treats")}
         </li>
+        {goal ? (
+          <li className="flex items-center gap-1.5">
+            <span className="w-3 border-t-2 border-dashed border-ink" aria-hidden /> {t("feeding.goalLine", { kcal: num(goal) })}
+          </li>
+        ) : null}
         {rows.some((r) => r.estimate && r.n) && <li>{t("feeding.estimate")}</li>}
       </ul>
     </>

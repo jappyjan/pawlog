@@ -25,7 +25,7 @@ export function GoalsSheet({ open, onClose }: { open: boolean; onClose: () => vo
 
 function GoalsForm({ onDone }: { onDone: () => void }) {
   const { dog } = useApp();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const setGoals = useMutation(api.dogs.setGoals);
   const [direction, setDirection] = useState<Direction | null>(dog.goalDirection ?? null);
@@ -33,7 +33,7 @@ function GoalsForm({ onDone }: { onDone: () => void }) {
   const field = (name: string, label: string, initial: number | undefined, placeholder?: string) => (
     <div>
       <label className="label" htmlFor={`goal-${name}`}>{label}</label>
-      <input id={`goal-${name}`} name={name} className="input" inputMode="decimal" defaultValue={initial ?? ""} placeholder={placeholder ?? t("common.optional")} />
+      <input id={`goal-${name}`} name={name} className="input" inputMode="decimal" defaultValue={initial?.toLocaleString(i18n.language, { useGrouping: false, maximumFractionDigits: 2 }) ?? ""} placeholder={placeholder ?? t("common.optional")} />
     </div>
   );
 
@@ -43,7 +43,7 @@ function GoalsForm({ onDone }: { onDone: () => void }) {
       onSubmit={async (e) => {
         e.preventDefault();
         const fd = new FormData(e.currentTarget);
-        const [min, max, kcal, treat] = ["min", "max", "kcal", "treat"].map((k) => parseOptionalNumber(String(fd.get(k) ?? "")));
+        const [min, max, kcal, treat] = ["min", "max", "kcal", "treat"].map((k) => parseOptionalNumber(String(fd.get(k) ?? ""), { whole: k === "kcal" }));
         // Only an empty field clears a goal; a typo must not.
         if (min === undefined || max === undefined || kcal === undefined || treat === undefined) {
           const bad = [min, max, kcal, treat].indexOf(undefined);

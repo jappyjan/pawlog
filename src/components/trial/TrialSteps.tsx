@@ -29,7 +29,7 @@ export function TrialSteps({ trial, today }: { trial: Trial; today: Day }) {
       <p className="mt-1 text-sm font-semibold">
         {step.step === "trial"
           ? t("trial.week", { week: step.week, weeks: step.weeks })
-          : t("trial.giving", { what: ingredientList(step.reintro.ingredients), date: dayShort(step.reintro.start), week: step.week })}
+          : t("trial.giving", { what: ingredientList(step.reintro.ingredients), date: dayShort(step.reintro.start), week: step.week, weeks: step.reintro.weeks })}
       </p>
     </div>
   );

@@ -64,7 +64,7 @@ export const setGoals = mutation({
     const treats = next(treatLimitPct, dog.treatLimitPct);
     for (const kg of [min, max]) if (kg !== undefined && !(kg >= 0.3 && kg <= 150)) throw new ConvexError("That weight looks off");
     if (min !== undefined && max !== undefined && min > max) throw new ConvexError("The minimum is above the maximum");
-    if (kcal !== undefined && !(kcal > 0 && kcal <= 10_000)) throw new ConvexError("Calories look off");
+    if (kcal !== undefined && !(kcal >= 50 && kcal <= 10_000)) throw new ConvexError("Calories look off");
     if (treats !== undefined && !(treats >= 0 && treats <= 100)) throw new ConvexError("The treat limit must be between 0 and 100");
     await ctx.db.patch(dogId, {
       goalDirection: direction === undefined ? dog.goalDirection : (direction ?? undefined),
