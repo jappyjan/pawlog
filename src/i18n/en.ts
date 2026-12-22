@@ -91,6 +91,7 @@ export const en = {
     hint: "Anyone in the household can change these. Empty a field to clear it. The calorie goal is only an estimate; the weight trend counts more.",
     edit: "Goals",
     set: "Set goals",
+    notANumber: "{{field}}: enter a number, or leave it empty.",
     none: "No goals set yet.",
     rangeBoth: "{{min}}–{{max}} kg",
     rangeMin: "at least {{min}} kg",

@@ -8,9 +8,9 @@ import { addDays, addMonths, dayOf, monthOfDay, type Day } from "./analysis/date
 import { buildDays } from "./analysis/days";
 import { indexFoods } from "./analysis/foods";
 import { medicationDays, medicationPeriods } from "./analysis/meds";
-import { detectSwitches, mainFoodDays, mergeSwitches } from "./analysis/switches";
+import { switchesSince } from "./analysis/switches";
 import { changeEvents } from "./analysis/changes";
-import { BASELINE_DAYS } from "./analysis/thresholds";
+import { BASELINE_DAYS, SWITCH_LOOKBACK_DAYS } from "./analysis/thresholds";
 import type { BehaviourEntry, Entry, FoodInfo } from "./analysis/types";
 
 /** The household's calendar: its timezone, or this device's until one is set, and today in it. */
@@ -62,10 +62,11 @@ export function useDogData(range: Range) {
   const queries = useMemo(() => {
     const out: Parameters<typeof useQueries>[0] = {};
     if (!loadFrom) return out;
-    // Months are UTC; the day before covers households east of Greenwich.
-    // The UTC month can already be the next one.
+    // A switch is only recognised against what was eaten before it, so start a bit earlier.
+    // Months are UTC: the extra day covers households east of Greenwich, and the current UTC
+    // month can already be the next one.
     const last = monthOfDay(addDays(today, 1));
-    for (let m = monthOfDay(addDays(loadFrom, -1)); m <= last; m = addMonths(m, 1)) out[m] = { query: api.analysis.month, args: { dogId: dog._id, month: m } };
+    for (let m = monthOfDay(addDays(loadFrom, -SWITCH_LOOKBACK_DAYS - 1)); m <= last; m = addMonths(m, 1)) out[m] = { query: api.analysis.month, args: { dogId: dog._id, month: m } };
     return out;
   }, [dog._id, loadFrom, today]);
   const months = useQueries(queries);
@@ -107,7 +108,7 @@ export function useDogData(range: Range) {
     const periods = medicationPeriods(overview.medications, entries, timeZone, today);
     const markers = changes.filter((c) => c.kind === "marker").map((c) => ({ id: c._id as string, day: c.day, foodId: c.foodId as string | undefined, foodName: c.foodName ?? "", previous: c.previous, note: c.note }));
     const dismissals = changes.filter((c) => c.kind === "dismissed").map((c) => ({ id: c._id as string, day: c.day, key: c.key ?? "" }));
-    const switches = mergeSwitches(detectSwitches(mainFoodDays(entries, foodIndex, timeZone, today)), markers, dismissals).filter((s) => s.day >= loadFrom);
+    const switches = switchesSince(log.entries, foodIndex, timeZone, today, loadFrom, markers, dismissals);
     return {
       from: loadFrom,
       today,

@@ -93,6 +93,7 @@ export const de: Translation = {
     hint: "Alle im Haushalt können das ändern. Ein leeres Feld löscht den Wert. Das Kalorienziel ist nur eine Schätzung; der Gewichtsverlauf zählt mehr.",
     edit: "Ziele",
     set: "Ziele festlegen",
+    notANumber: "{{field}}: Bitte eine Zahl eingeben oder das Feld leer lassen.",
     none: "Noch keine Ziele festgelegt.",
     rangeBoth: "{{min}}–{{max}} kg",
     rangeMin: "mindestens {{min}} kg",

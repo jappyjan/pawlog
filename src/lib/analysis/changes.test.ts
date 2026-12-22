@@ -5,7 +5,7 @@ import { trialComparison } from "./trialCompare";
 import { addDays, dayRange } from "./dates";
 import { indexFoods } from "./foods";
 import { medicationDays, medicationPeriods, type MedInfo } from "./meds";
-import { detectSwitches, mainFoodDays, mergeSwitches } from "./switches";
+import { detectSwitches, mainFoodDays, mergeSwitches, switchesSince } from "./switches";
 import { ago, at, build, entry, food, item, meal, note, TODAY, TZ } from "./testkit";
 import { checkItems, latestSpan, reintroSpans, substituteSpans, trialSlips, trialStep, type Trial } from "./trial";
 import type { Entry } from "./types";
@@ -53,6 +53,12 @@ describe("food switches", () => {
   test("a switch hidden by a logging gap is one switch with an approximate date", () => {
     const s = switchesFor([...fed(60, 40, () => ["A"]), ...fed(20, 0, () => ["B"])]);
     expect(s).toEqual([expect.objectContaining({ day: ago(20), approximate: true })]);
+  });
+
+  test("a switch at the start of a view is found from the history before it", () => {
+    const entries = [...fed(60, 31, () => ["A"]), ...fed(30, 0, () => ["B"])];
+    expect(switchesSince(entries, index, TZ, TODAY, ago(31), [], [])).toEqual([expect.objectContaining({ day: ago(30), previous: "A" })]);
+    expect(switchesSince(entries, index, TZ, TODAY, ago(29), [], [])).toEqual([]);
   });
 
   test("treats and supplements are not main foods", () => {

@@ -79,5 +79,7 @@ export const SWITCH_MIN_DAYS = 4;
 export const SWITCH_MIN_HISTORY = 7;
 /** A longer gap without logged food makes a switch date approximate. */
 export const SWITCH_GAP_DAYS = 7;
+/** Calendar days loaded before a view's range, so a switch near its start is still recognised. */
+export const SWITCH_LOOKBACK_DAYS = 28;
 /** A manual marker this close to a detected switch replaces it. */
 export const MARKER_REPLACES_DAYS = 7;

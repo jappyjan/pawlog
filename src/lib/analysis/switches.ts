@@ -102,3 +102,12 @@ export function mergeSwitches(detected: FoodSwitch[], markers: Marker[], dismiss
   }
   return out.sort((a, b) => b.day.localeCompare(a.day));
 }
+
+/**
+ * The switches to show in a view that starts on `from`. `entries` must reach back before
+ * that day: a switch is only recognised against what was eaten before it.
+ */
+export function switchesSince(entries: Entry[], foods: FoodIndex, timeZone: string, today: Day, from: Day, markers: Marker[], dismissals: Dismissal[]): SwitchView[] {
+  const detected = detectSwitches(mainFoodDays(entries, foods, timeZone, today));
+  return mergeSwitches(detected, markers, dismissals).filter((s) => s.day >= from);
+}

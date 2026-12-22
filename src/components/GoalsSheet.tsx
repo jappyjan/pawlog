@@ -6,6 +6,7 @@ import { useApp } from "../lib/app";
 import { Sheet } from "./Sheet";
 import { useToast } from "./Toast";
 import { errorMessage } from "../lib/format";
+import { parseOptionalNumber } from "../lib/number";
 import { DEFAULT_TREAT_LIMIT_PCT } from "../lib/analysis/thresholds";
 import type { Direction } from "../lib/analysis/weight";
 
@@ -29,10 +30,6 @@ function GoalsForm({ onDone }: { onDone: () => void }) {
   const setGoals = useMutation(api.dogs.setGoals);
   const [direction, setDirection] = useState<Direction | null>(dog.goalDirection ?? null);
 
-  const value = (fd: FormData, k: string) => {
-    const n = parseFloat(String(fd.get(k) ?? "").replace(",", "."));
-    return Number.isFinite(n) ? n : null;
-  };
   const field = (name: string, label: string, initial: number | undefined, placeholder?: string) => (
     <div>
       <label className="label" htmlFor={`goal-${name}`}>{label}</label>
@@ -46,14 +43,21 @@ function GoalsForm({ onDone }: { onDone: () => void }) {
       onSubmit={async (e) => {
         e.preventDefault();
         const fd = new FormData(e.currentTarget);
+        const [min, max, kcal, treat] = ["min", "max", "kcal", "treat"].map((k) => parseOptionalNumber(String(fd.get(k) ?? "")));
+        // Only an empty field clears a goal; a typo must not.
+        if (min === undefined || max === undefined || kcal === undefined || treat === undefined) {
+          const bad = [min, max, kcal, treat].indexOf(undefined);
+          toast({ text: t("goals.notANumber", { field: t(`goals.${(["min", "max", "kcal", "treat"] as const)[bad]}`) }), error: true });
+          return;
+        }
         try {
           await setGoals({
             dogId: dog._id,
             direction,
-            weightMinKg: value(fd, "min"),
-            weightMaxKg: value(fd, "max"),
-            kcalPerDay: value(fd, "kcal"),
-            treatLimitPct: value(fd, "treat"),
+            weightMinKg: min,
+            weightMaxKg: max,
+            kcalPerDay: kcal,
+            treatLimitPct: treat,
           });
           toast({ text: t("common.saved") });
           onDone();
