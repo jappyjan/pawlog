@@ -1,7 +1,7 @@
 import { addDays, dayRange, type Day } from "./dates";
 import { compareBehaviour, compareStool, type Comparison, type Span, type StoolComparison } from "./compare";
 import type { Days } from "./days";
-import { resolveItem, type FoodIndex } from "./foods";
+import { itemKcal, nameKey, resolveItem, type FoodIndex } from "./foods";
 import { metricValue, stat } from "./metrics";
 import { BEHAVIOUR_HIGH, LOOSE_SHARE_HIGH, MIN_DAYS_AVERAGE, SUMMARY_DAYS } from "./thresholds";
 import { baselineSpan, type Trial } from "./trial";
@@ -49,7 +49,7 @@ export function stoolRow(days: Days, today: Day, trial?: Trial): StoolComparison
 export function activity(days: Days, span: Span) {
   const all = dayRange(span.from, span.to).map((d) => days.get(d));
   const walks = stat(all.map((d) => d?.walk?.n));
-  const minutes = stat(all.map((d) => d?.walk?.minutes));
+  const minutes = stat(all.map((d) => metricValue(d, { kind: "walking" })));
   const poops = stat(all.map((d) => (d?.poops ? d.poops : null)));
   const score = stat(all.map((d) => metricValue(d, { kind: "stool" })));
   const stools = all.reduce((s, d) => s + (d?.stool?.n ?? 0), 0);
@@ -79,7 +79,7 @@ export function usedUnknown(entries: Entry[], foods: FoodIndex): UsedUnknown {
     for (const item of e.items ?? []) {
       const food = resolveItem(item, foods);
       if (!food) {
-        const k = item.name.trim().toLowerCase();
+        const k = nameKey(item.name);
         if (!k) continue;
         const u = unlisted.get(k) ?? { name: item.name.trim(), uses: 0 };
         u.uses++;
@@ -93,4 +93,21 @@ export function usedUnknown(entries: Entry[], foods: FoodIndex): UsedUnknown {
   }
   const byUses = <T extends { uses: number }>(m: Map<string, T>) => [...m.values()].sort((a, b) => b.uses - a.uses);
   return { untagged: byUses(untagged), unlisted: byUses(unlisted) };
+}
+
+/** What keeps days out of the feeding figures: names of what was eaten without known calories, most used first. */
+export function withoutCalories(entries: Entry[], foods: FoodIndex): string[] {
+  const uses = new Map<string, { name: string; n: number }>();
+  for (const e of entries) {
+    if (e.type !== "meal" || (e.kcal !== undefined && e.items?.every((i) => i.kcal === undefined))) continue;
+    for (const item of e.items ?? []) {
+      const food = resolveItem(item, foods);
+      if (food?.kind === "supplement" || itemKcal(item, food) !== undefined) continue;
+      const name = food?.name ?? item.name.trim();
+      const u = uses.get(nameKey(name)) ?? { name, n: 0 };
+      u.n++;
+      uses.set(nameKey(name), u);
+    }
+  }
+  return [...uses.values()].sort((a, b) => b.n - a.n).map((u) => u.name);
 }

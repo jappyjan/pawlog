@@ -22,6 +22,8 @@ export type MedPeriod = {
   to: Day;
   /** The start is only the day the record was created. */
   approximate: boolean;
+  /** Paused before pauses were recorded: the end is only the last dose known. */
+  approximateEnd: boolean;
   ongoing: boolean;
 };
 
@@ -46,7 +48,14 @@ export function medicationPeriods(meds: MedInfo[], entries: Entry[], timeZone: s
     const start = m.startedOn ?? dayOf(first ?? m.createdAt, timeZone);
     const approximate = !m.startedOn && first === undefined;
     const ended = !!m.endsOn && m.endsOn < today;
-    const end = m.endsOn && m.endsOn < today ? m.endsOn : today;
+    let end = ended ? m.endsOn! : today;
+    // Paused at an unknown time: only the doses tell how long it was given.
+    const pauseUnknown = !m.active && !ended && !m.pauses?.some((p) => p.to === undefined);
+    if (pauseUnknown) {
+      const last = doses.get(m.id)?.last ?? m.firstDoseAt;
+      const lastDay = last ? dayOf(last, timeZone) : start;
+      end = lastDay > start ? lastDay : start;
+    }
     if (start > end) continue;
     // Cut recorded pauses out; the days a pause starts and ends still count as given.
     let from = start;
@@ -62,7 +71,7 @@ export function medicationPeriods(meds: MedInfo[], entries: Entry[], timeZone: s
       }
       if (pausedOn >= end) break;
       if (resumed !== undefined && resumed <= addDays(pausedOn, 1)) continue;
-      out.push({ medicationId: m.id, name: m.name, deleted: false, from, to: pausedOn, approximate, ongoing: false });
+      out.push({ medicationId: m.id, name: m.name, deleted: false, from, to: pausedOn, approximate, approximateEnd: false, ongoing: false });
       if (resumed === undefined) {
         open = false;
         break;
@@ -70,13 +79,13 @@ export function medicationPeriods(meds: MedInfo[], entries: Entry[], timeZone: s
       from = resumed;
     }
     if (open && from <= end) {
-      out.push({ medicationId: m.id, name: m.name, deleted: false, from, to: end, approximate, ongoing: !ended && m.active });
+      out.push({ medicationId: m.id, name: m.name, deleted: false, from, to: end, approximate, approximateEnd: pauseUnknown, ongoing: !ended && m.active });
     }
   }
   const known = new Set(meds.map((m) => m.id));
   for (const [id, d] of doses) {
     if (known.has(id)) continue;
-    out.push({ medicationId: id, name: "", deleted: true, from: dayOf(d.first, timeZone), to: dayOf(d.last, timeZone), approximate: false, ongoing: false });
+    out.push({ medicationId: id, name: "", deleted: true, from: dayOf(d.first, timeZone), to: dayOf(d.last, timeZone), approximate: false, approximateEnd: false, ongoing: false });
   }
   return out;
 }

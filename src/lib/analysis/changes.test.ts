@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { overlapping, windowsAround, type ChangeEvent } from "./beforeAfter";
-import { changeEvents } from "./changes";
+import { changeEvents, changeFor } from "./changes";
 import { trialComparison } from "./trialCompare";
 import { addDays, dayRange } from "./dates";
 import { indexFoods } from "./foods";
@@ -9,7 +9,7 @@ import { detectSwitches, knownSwitches, mainFoodDays, mergeSwitches } from "./sw
 import { buckets } from "./buckets";
 import { foodPeriods, joinsWeights } from "./timeline";
 import { ago, at, build, entry, food, item, meal, note, TODAY, TZ } from "./testkit";
-import { checkItems, latestSpan, reintroSpans, substituteSpans, trialSlips, trialStep, type Trial } from "./trial";
+import { checkItems, latestSpan, reintroSpans, substituteSpans, trialSlips, trialStep, wouldBreak, type Trial } from "./trial";
 import type { Entry } from "./types";
 
 const foods = [
@@ -46,6 +46,11 @@ describe("food switches", () => {
 
   test("a single substitute day is none", () => {
     expect(switchesFor([...fed(60, 31, () => ["A"]), ...fed(30, 30, () => ["B"]), ...fed(29, 0, () => ["A"])])).toHaveLength(0);
+  });
+
+  test("a sample or two beforehand does not hide the switch, nor become its date", () => {
+    const s = switchesFor([...fed(60, 36, () => ["A"]), ...fed(35, 35, () => ["A", "B"]), ...fed(34, 31, () => ["A"]), ...fed(30, 0, () => ["B"])]);
+    expect(s).toEqual([expect.objectContaining({ day: ago(30), from: [{ key: "A", name: "A" }] })]);
   });
 
   test("a daily rotation is none", () => {
@@ -87,6 +92,14 @@ describe("food switches", () => {
 
   test("treats and supplements are not main foods", () => {
     expect(switchesFor([...fed(60, 31, () => ["A"]), ...fed(30, 0, () => ["A", "snack"])])).toHaveLength(0);
+  });
+
+  test("a dismissal holds when the typed food is added to the list later", () => {
+    const entries = [...fed(60, 31, () => ["A"]), ...dayRange(ago(30), TODAY).map((d) => meal(d, [{ name: "New Food", kcal: 500 }]))];
+    const later = indexFoods([...foods, food("n1", { name: "New food" })]);
+    const dismissal = { id: "x", day: ago(30), key: "name:new food" };
+    expect(knownSwitches(entries, index, TZ, TODAY, [], [dismissal])).toEqual([expect.objectContaining({ key: "name:new food", dismissedId: "x" })]);
+    expect(knownSwitches(entries, later, TZ, TODAY, [], [dismissal])).toEqual([expect.objectContaining({ key: "n1", dismissedId: "x" })]);
   });
 
   test("a marker within a week replaces the detection; dismissed ones can be restored", () => {
@@ -203,6 +216,11 @@ describe("medication periods", () => {
     expect(periods({ ...med, active: false, pauses: [{ from: at(ago(5)) }] })).toEqual([expect.objectContaining({ to: ago(5), ongoing: false })]);
   });
 
+  test("paused before pauses were recorded: it ends, roughly, with the last dose", () => {
+    const entries = [entry("medication", ago(20), { medicationId: "m" }), entry("medication", ago(12), { medicationId: "m" })];
+    expect(medicationPeriods([{ ...med, active: false, startedOn: ago(30) }], entries, TZ, TODAY)).toEqual([expect.objectContaining({ from: ago(30), to: ago(12), approximateEnd: true, ongoing: false })]);
+  });
+
   test("doses of a deleted medication stay", () => {
     const entries = [entry("medication", ago(9), { medicationId: "gone" }), entry("medication", ago(3), { medicationId: "gone" })];
     const p = medicationPeriods([], entries, TZ, TODAY);
@@ -230,13 +248,35 @@ describe("trial comparisons", () => {
 test("changes list food switches, medication, vet visits and trials by day", () => {
   const list = changeEvents({
     switches: [{ source: "manual", id: "m", day: ago(20), foodName: "B", approximate: false }],
-    periods: [{ medicationId: "p", name: "Tablet", deleted: false, from: ago(30), to: ago(10), approximate: false, ongoing: false }],
+    periods: [{ medicationId: "p", name: "Tablet", deleted: false, from: ago(30), to: ago(10), approximate: false, approximateEnd: false, ongoing: false }],
     entries: [entry("vet", ago(25), { notes: "check-up" })],
     trials: [{ ...trial, id: "t", start: ago(40) }],
     timeZone: TZ,
     today: TODAY,
   });
   expect(list.map((c) => c.kind)).toEqual(["trialStart", "medStart", "vet", "food", "medEnd"]);
+});
+
+test("a factor's change: the latest course, or the switch that brought the food in", () => {
+  const switches = [
+    { source: "detected" as const, day: ago(10), foodName: "roo", previous: "beefy", approximate: false, key: "roo" },
+    { source: "manual" as const, id: "m", day: ago(40), foodId: "beefy", foodName: "beefy", previous: "plain", approximate: false as const },
+    { source: "detected" as const, day: ago(60), foodName: "horse", approximate: false, key: "horse", dismissedId: "x" },
+  ];
+  const course = (id: string, from: number, to: number) => ({ medicationId: id, name: id, deleted: false, from: ago(from), to: ago(to), approximate: false, approximateEnd: false, ongoing: false });
+  const list = changeEvents({ switches, periods: [course("p", 50, 45), course("p", 20, 15), course("q", 12, 11)], entries: [], trials: [], timeZone: TZ, today: TODAY });
+  const at = (kind: string, id: string) => list.find((c) => c.id === changeFor({ kind, id }, list, switches, index))?.day;
+  expect(at("medication", "p")).toBe(ago(20));
+  expect(at("food", "roo")).toBe(ago(10));
+  expect(at("ingredient", "kangaroo")).toBe(ago(10));
+  expect(at("ingredient", "beef")).toBe(ago(40));
+  expect(at("ingredient", "horse")).toBeUndefined(); // dismissed
+  expect(at("longWalk", "longWalk")).toBeUndefined();
+});
+
+test("food that would break a new trial: not allowed, or nobody knows", () => {
+  const entries = [meal(ago(31), [item("horse")]), meal(ago(5), [item("beefy"), item("roo")]), meal(ago(4), [item("beefy"), item("untagged")]), meal(ago(3), [{ name: "Scraps " }]), meal(ago(2), [item("horse")], { appetite: "none" })];
+  expect(wouldBreak(trial, entries, index, TZ, TODAY).map((r) => [r.name, r.bad])).toEqual([["beefy", ["beef", "rice"]], ["untagged", null], ["Scraps", null]]);
 });
 
 test("weights more than six weeks apart are not joined, also from a range starting late in a week", () => {

@@ -1,7 +1,9 @@
 import { dayRange, type Day } from "./dates";
 import type { Days } from "./days";
+import { stoolChange } from "./compare";
 import { metricValue } from "./metrics";
 import {
+  ALMOST_EVERY_DAY,
   BEHAVIOUR_CHANGE,
   FAMILY_ALPHA,
   KNOWN_SHARE,
@@ -34,7 +36,7 @@ export type Occurrence = (day: Day) => boolean | null;
 export type FactorContext = {
   days: Days;
   medicationDays: Map<string, Set<Day>>;
-  /** Minutes above which a day's walking is long for this dog. */
+  /** Minutes above which a walk is long for this dog. */
   longWalk: number | null;
   treatLimit: number;
   firstDay: Day;
@@ -59,7 +61,9 @@ export function occurrence(factor: Factor, ctx: FactorContext): Occurrence {
     case "longWalk":
       return (day) => {
         const w = days.get(day)?.walk;
-        return w && ctx.longWalk !== null ? w.minutes > ctx.longWalk : null;
+        if (!w || ctx.longWalk === null) return null;
+        // A walk without a duration could have been a long one.
+        return w.durations.some((min) => min > ctx.longWalk!) ? true : w.durations.length === w.n ? false : null;
       };
     case "treats":
       return (day) => {
@@ -72,12 +76,9 @@ export function occurrence(factor: Factor, ctx: FactorContext): Occurrence {
   }
 }
 
-/** The dog's own upper quartile of walking minutes. */
+/** The upper quartile of this dog's own walks, in minutes. */
 export function longWalkLimit(days: Days): number | null {
-  const xs = [...days.values()]
-    .filter((d) => d.walk)
-    .map((d) => d.walk!.minutes)
-    .sort((a, b) => a - b);
+  const xs = [...days.values()].flatMap((d) => d.walk?.durations ?? []).sort((a, b) => a - b);
   if (xs.length < MIN_PATTERN_DAYS) return null;
   const pos = (xs.length - 1) * 0.75;
   const lo = Math.floor(pos);
@@ -107,14 +108,19 @@ export type PatternRow = {
   without: { avg: number | null; n: number; loose: number | null };
   /** Outcome days left out because exposure is unknown. */
   leftOut: number;
-  /** Separate periods of exposure. */
+  /** Separate periods of exposure during which the outcome was logged. */
   periods: number;
   /** Usable days not marked as fully logged, so food may be missing items. */
   unmarked: number;
+  /** Chance of so large a difference by accident; null unless the difference is meaningful. */
   p: number | null;
+  /** The difference in units of a meaningful one. */
+  size: number;
   meaningful: boolean;
   verdict: Verdict;
-  /** Eaten (almost) every day: nothing to compare with. */
+  /** Too few days without this food or ingredient, though enough with it. */
+  noDaysWithout: boolean;
+  /** …because it is eaten (almost) every day. */
   everyDay: boolean;
   /** For ordering: larger is stronger. */
   strength: number;
@@ -144,14 +150,18 @@ function split(s: Series, shift: number, mirrored: boolean) {
   return na && nb ? { score: sa / na - sb / nb, loose: la / na - lb / nb } : null;
 }
 
+/** The size of a difference in units of a meaningful one: 1 and more is meaningful. */
+const sizeOf = (d: { score: number; loose: number }, stool: boolean) =>
+  stool ? Math.max(Math.abs(d.score) / STOOL_SCORE_CHANGE, Math.abs(d.loose) / LOOSE_SHARE_CHANGE) : Math.abs(d.score) / BEHAVIOUR_CHANGE;
+
 /**
  * How often an equally large difference appears when the exposure series is slid (and
  * mirrored) against the outcome. Both keep their own streaks, so consecutive days are not
- * treated as independent evidence.
+ * treated as independent evidence. Every shift counts, also those close to the real
+ * alignment: leaving out the most similar ones would make chance look rarer than it is.
  */
-function shiftTest(s: Series, window: ExposureWindow, stool: boolean): number | null {
-  const size = (d: { score: number; loose: number }) =>
-    stool ? Math.max(Math.abs(d.score) / STOOL_SCORE_CHANGE, Math.abs(d.loose) / LOOSE_SHARE_CHANGE) : Math.abs(d.score);
+function shiftTest(s: Series, stool: boolean): number | null {
+  const size = (d: { score: number; loose: number }) => sizeOf(d, stool);
   const real = split(s, 0, false);
   if (!real) return null;
   const observed = size(real) - 1e-9;
@@ -160,8 +170,7 @@ function shiftTest(s: Series, window: ExposureWindow, stool: boolean): number | 
   let asLarge = 0;
   for (const mirrored of [false, true]) {
     for (let shift = 0; shift < n; shift++) {
-      // Shifts close to the real alignment are not independent of it.
-      if (!mirrored && Math.min(shift, n - shift) <= window.to) continue;
+      if (!mirrored && shift === 0) continue;
       const d = split(s, shift, mirrored);
       if (!d) continue;
       tries++;
@@ -187,12 +196,14 @@ export function measure(factor: Factor, outcome: Outcome, window: ExposureWindow
   let inPeriod = false;
   calendar.forEach((day, i) => {
     // Only a day known to be without it ends a period.
-    if (exposed[i] === true) {
-      if (!inPeriod) periods++;
-      inPeriod = true;
-    } else if (exposed[i] === false) inPeriod = false;
+    if (exposed[i] === false) inPeriod = false;
     const v = value[i];
     if (v === null) return;
+    // A period in which the outcome was never logged is no evidence.
+    if (exposed[i] && !inPeriod) {
+      periods++;
+      inPeriod = true;
+    }
     if (exposed[i] === null) return void leftOut++;
     const g = exposed[i] ? a : b;
     g.n++;
@@ -204,11 +215,12 @@ export function measure(factor: Factor, outcome: Outcome, window: ExposureWindow
   const enough = a.n >= MIN_PATTERN_DAYS && b.n >= MIN_PATTERN_DAYS;
   const withStats = out(a);
   const without = out(b);
-  const meaningful =
-    enough &&
-    (outcome.kind === "stool"
-      ? Math.abs(withStats.avg! - without.avg!) >= STOOL_SCORE_CHANGE - 1e-9 || Math.abs(withStats.loose! - without.loose!) >= LOOSE_SHARE_CHANGE - 1e-9
-      : Math.abs(withStats.avg! - without.avg!) >= BEHAVIOUR_CHANGE - 1e-9);
+  const stool = outcome.kind === "stool";
+  const size = enough ? sizeOf({ score: withStats.avg! - without.avg!, loose: stool ? withStats.loose! - without.loose! : 0 }, stool) : 0;
+  const meaningful = enough && size >= 1 - 1e-9;
+  const isFood = factor.kind === "ingredient" || factor.kind === "food";
+  const noDaysWithout = isFood && b.n < MIN_PATTERN_DAYS && a.n >= MIN_PATTERN_DAYS;
+  const fed = isFood ? calendar.filter((d) => ctx.days.get(d)?.food).length : 0;
   return {
     factor,
     outcome,
@@ -218,9 +230,12 @@ export function measure(factor: Factor, outcome: Outcome, window: ExposureWindow
     leftOut,
     periods,
     unmarked,
-    p: enough ? shiftTest({ value, loose, exposed }, window, outcome.kind === "stool") : null,
+    // Without a meaningful difference no verdict depends on it.
+    p: meaningful ? shiftTest({ value, loose, exposed }, stool) : null,
+    size,
     meaningful,
-    everyDay: (factor.kind === "ingredient" || factor.kind === "food") && b.n < MIN_PATTERN_DAYS && a.n >= MIN_PATTERN_DAYS,
+    noDaysWithout,
+    everyDay: noDaysWithout && occurred.filter((o) => o === true).length >= fed * ALMOST_EVERY_DAY,
   };
 }
 
@@ -231,15 +246,16 @@ const RANK: Record<Verdict, number> = { standsOut: 4, possible: 3, nothing: 2, f
  * strongest first with "too few days" last.
  */
 export function judge(rows: Omit<PatternRow, "verdict" | "strength">[]): { rows: PatternRow[]; compared: number } {
-  const compared = rows.filter((r) => r.p !== null && r.periods >= MIN_EPISODES).length;
+  const enough = (r: (typeof rows)[number]) => r.with.n >= MIN_PATTERN_DAYS && r.without.n >= MIN_PATTERN_DAYS;
+  const compared = rows.filter((r) => enough(r) && r.periods >= MIN_EPISODES).length;
   const out = rows.map((r): PatternRow => {
     let verdict: Verdict;
-    if (r.with.n < MIN_PATTERN_DAYS || r.without.n < MIN_PATTERN_DAYS) verdict = "tooFew";
+    if (!enough(r)) verdict = "tooFew";
     else if (r.periods < MIN_EPISODES) verdict = "fewPeriods";
     else if (r.meaningful && r.p! * compared <= FAMILY_ALPHA) verdict = "standsOut";
     else if (r.meaningful && r.p! <= POSSIBLE_P) verdict = "possible";
     else verdict = "nothing";
-    return { ...r, verdict, strength: RANK[verdict] + (r.p === null ? 0 : 1 - r.p) * 0.99 };
+    return { ...r, verdict, strength: RANK[verdict] + (r.p === null ? Math.min(1, r.size) * 0.5 : 1 - r.p / 2) * 0.99 };
   });
   return { rows: out.sort((a, b) => b.strength - a.strength), compared };
 }
@@ -248,4 +264,11 @@ export function judge(rows: Omit<PatternRow, "verdict" | "strength">[]): { rows:
 export function patterns(factors: Factor[], outcome: Outcome, window: ExposureWindow, ctx: FactorContext, from: Day, to: Day) {
   const calendar = dayRange(from, to);
   return judge(factors.filter((f) => !(outcome.kind === "stool" && f.kind === "looseStool")).map((f) => measure(f, outcome, window, ctx, calendar)));
+}
+
+/** Whether days with the factor were worse than days without. */
+export function isWorse({ with: a, without: b, outcome }: Pick<PatternRow, "with" | "without" | "outcome">): boolean {
+  if (a.avg === null || b.avg === null) return false;
+  if (outcome.kind === "behaviour") return a.avg > b.avg;
+  return stoolChange({ avg: b.avg, loose: b.loose! }, { avg: a.avg, loose: a.loose! }) === "worse";
 }

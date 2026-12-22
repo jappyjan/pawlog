@@ -3,8 +3,6 @@ import type { DayData } from "./days";
 export type DailyMetric = { kind: "behaviour"; id: string } | { kind: "stool" } | { kind: "walking" } | { kind: "weight" };
 export type Metric = DailyMetric | { kind: "calories" };
 
-export const metricKey = (m: Metric) => (m.kind === "behaviour" ? `b:${m.id}` : m.kind);
-
 /**
  * The value of a metric on one day, or null when the day does not tell (unknown is never
  * zero). Calories have their own rules, see `feedingDay`.
@@ -17,7 +15,8 @@ export function metricValue(d: DayData | undefined, m: DailyMetric): number | nu
     case "stool":
       return d.stool ? d.stool.sum / d.stool.n : null;
     case "walking":
-      return d.walk ? d.walk.minutes : null;
+      // The total is only known when every walk has a duration.
+      return d.walk && d.walk.durations.length === d.walk.n ? d.walk.durations.reduce((a, b) => a + b, 0) : null;
     case "weight":
       return d.weight ? d.weight.sum / d.weight.n : null;
   }

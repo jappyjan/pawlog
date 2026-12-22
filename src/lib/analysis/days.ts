@@ -29,7 +29,8 @@ export type DayData = {
   pees: number;
   warnings: number;
   weight?: { sum: number; n: number };
-  walk?: { n: number; minutes: number };
+  /** `durations` holds the minutes of the walks that have any. */
+  walk?: { n: number; durations: number[] };
   food?: DayFood;
   marked: boolean;
 };
@@ -64,9 +65,9 @@ export function buildDays({ entries, behaviours, foods, marks, timeZone, today }
     const d = at(day);
     d.entries++;
     if (e.type === "walk") {
-      d.walk ??= { n: 0, minutes: 0 };
+      d.walk ??= { n: 0, durations: [] };
       d.walk.n++;
-      d.walk.minutes += e.durationMin ?? 0;
+      if (e.durationMin !== undefined) d.walk.durations.push(e.durationMin);
     }
     if (e.type === "pee" || e.pee) d.pees++;
     if (e.type === "poop" || e.poop) {

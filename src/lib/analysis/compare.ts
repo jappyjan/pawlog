@@ -1,12 +1,17 @@
 import { dayRange, type Day } from "./dates";
 import type { Days } from "./days";
+import { intakeBetween } from "./feeding";
 import { mean, metricValue, stat, type Stat } from "./metrics";
 import {
   BEHAVIOUR_CHANGE,
+  IDEAL_STOOL_CENTRE,
+  INTAKE_CHANGE,
   LOOSE_SHARE_CHANGE,
+  MIN_DAYS_AVERAGE,
   MIN_DAYS_SIDE,
   MIN_WEIGHINS_SIDE,
   STOOL_SCORE_CHANGE,
+  WALKING_CHANGE,
   WEIGHT_CHANGE_SHARE,
 } from "./thresholds";
 
@@ -41,23 +46,26 @@ export function looseShare(days: Days, span: Span): number | null {
   return mean(values(span, (d) => (days.get(d)?.stool ? Number(days.get(d)!.stool!.loose) : null)).filter((x) => x !== null));
 }
 
+type StoolStats = { avg: number; loose: number };
+
+/** Loose days decide first; without a clear change in them, nearer to the ideal score is better. */
+export function stoolChange(before: StoolStats, after: StoolStats): "better" | "worse" | "same" {
+  const loose = after.loose - before.loose;
+  if (loose >= LOOSE_SHARE_CHANGE - 1e-9) return "worse";
+  if (loose <= -LOOSE_SHARE_CHANGE + 1e-9) return "better";
+  if (Math.abs(after.avg - before.avg) < STOOL_SCORE_CHANGE - 1e-9) return "same";
+  const off = (avg: number) => Math.abs(avg - IDEAL_STOOL_CENTRE);
+  return off(after.avg) > off(before.avg) ? "worse" : "better";
+}
+
 export function compareStool(days: Days, before: Span, after: Span): StoolComparison {
   const pick = (d: Day) => metricValue(days.get(d), { kind: "stool" });
   const a = stat(values(before, pick));
   const b = stat(values(after, pick));
   const looseBefore = looseShare(days, before);
   const looseAfter = looseShare(days, after);
-  let change: Change | null = null;
-  if (a.n >= MIN_DAYS_SIDE && b.n >= MIN_DAYS_SIDE) {
-    const loose = looseAfter! - looseBefore!;
-    const score = b.avg! - a.avg!;
-    if (loose >= LOOSE_SHARE_CHANGE - 1e-9) change = "worse";
-    else if (loose <= -LOOSE_SHARE_CHANGE + 1e-9) change = "better";
-    // Without loose days the score only says firmer or softer; nearer 2–3 is better.
-    else if (Math.abs(score) >= STOOL_SCORE_CHANGE - 1e-9)
-      change = Math.abs(b.avg! - 2.5) > Math.abs(a.avg! - 2.5) ? "worse" : "better";
-    else change = "same";
-  }
+  const enough = a.n >= MIN_DAYS_SIDE && b.n >= MIN_DAYS_SIDE;
+  const change = enough ? stoolChange({ avg: a.avg!, loose: looseBefore! }, { avg: b.avg!, loose: looseAfter! }) : null;
   return { before: a, after: b, change, looseBefore, looseAfter };
 }
 
@@ -68,7 +76,7 @@ export function compareWalking(days: Days, before: Span, after: Span): Compariso
   let change: Change | null = null;
   if (a.n >= MIN_DAYS_SIDE && b.n >= MIN_DAYS_SIDE) {
     const delta = a.avg! ? (b.avg! - a.avg!) / a.avg! : 0;
-    change = delta >= 0.15 ? "up" : delta <= -0.15 ? "down" : "same";
+    change = delta >= WALKING_CHANGE ? "up" : delta <= -WALKING_CHANGE ? "down" : "same";
   }
   return { before: a, after: b, change };
 }
@@ -83,4 +91,20 @@ export function compareWeight(days: Days, before: Span, after: Span): Comparison
     change = delta >= WEIGHT_CHANGE_SHARE ? "up" : delta <= -WEIGHT_CHANGE_SHARE ? "down" : "same";
   }
   return { before: a, after: b, change };
+}
+
+/** Calories have their own rules (marked days, unknowns), shared with the feeding card. */
+export function compareCalories(days: Days, before: Span, after: Span, today: Day): Comparison & { estimate: boolean } {
+  const [a, b] = [before, after].map((s) => intakeBetween(days, s.from, s.to > today ? today : s.to, today, MIN_DAYS_AVERAGE, MIN_DAYS_SIDE));
+  let change: Change | null = null;
+  if (a.days.length >= MIN_DAYS_SIDE && b.days.length >= MIN_DAYS_SIDE) {
+    const delta = a.avg ? (b.avg! - a.avg) / a.avg : b.avg ? Infinity : 0;
+    change = delta >= INTAKE_CHANGE - 1e-9 ? "up" : delta <= -INTAKE_CHANGE + 1e-9 ? "down" : "same";
+  }
+  return {
+    before: { avg: a.avg, n: a.days.length },
+    after: { avg: b.avg, n: b.days.length },
+    change,
+    estimate: [a, b].some((i) => i.mode === "estimate" && i.days.length > 0),
+  };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { addDays } from "./dates";
-import { feedingDay, feedingVerdict, feedingWindow, intakeBetween, intakeVsGoal } from "./feeding";
+import { averageIntake, feedingDay, feedingVerdict, feedingWindow, intakeBetween, intakeVsGoal } from "./feeding";
 import { ago, build, entry, food, item, meal, TODAY, weigh } from "./testkit";
 import { weightTrend, weightVerdict, type Goal } from "./weight";
 
@@ -70,6 +70,28 @@ describe("weight verdict", () => {
     expect(weightVerdict(drop, { direction: "maintain" }, TODAY).vet).toBe("unintendedLoss");
     expect(weightVerdict(drop, {}, TODAY).vet).toBe("unintendedLoss");
     expect(weightVerdict(drop, { direction: "lose" }, TODAY).vet).toBeNull();
+    // Too few weigh-ins for a trend, and still worth a look.
+    expect(weightVerdict(drop, { direction: "maintain" }, TODAY)).toMatchObject({ state: "fewData", ok: false });
+    // Losing on purpose, but already below the range.
+    expect(weightVerdict(drop, { direction: "lose", minKg: 19.5, maxKg: 21 }, TODAY).vet).toBe("unintendedLoss");
+    // Exactly 5% is not more than 5%.
+    expect(weightVerdict([{ day: ago(25), kg: 20 }, { day: ago(1), kg: 19 }], {}, TODAY).vet).toBeNull();
+  });
+
+  test("flat below a quarter percent a week, not at it", () => {
+    expect(weightTrend(series(20, 0.0499), TODAY).trend).toBe("flat");
+    expect(weightTrend(series(20, 0.0501), TODAY).trend).toBe("rising");
+  });
+
+  test("with only one end of the range set, a loss or gain aims for it", () => {
+    expect(v(23, -0.2, "lose", { minKg: 20 })).toMatchObject({ state: "onTrack", position: "above", etaDays: 105 });
+    expect(v(16, 0.2, "gain", { maxKg: 18 })).toMatchObject({ state: "onTrack", position: "below", etaDays: 70 });
+    expect(v(19, 0, "maintain", { minKg: 18 })).toMatchObject({ state: "steady", position: "in" });
+  });
+
+  test("a weigh-in from long ago does not say where the weight is now", () => {
+    expect(weightVerdict([{ day: ago(100), kg: 19 }], { ...range, direction: "lose" }, TODAY)).toMatchObject({ state: "fewData", position: null, ok: null });
+    expect(weightVerdict([{ day: ago(55), kg: 19 }], { ...range, direction: "lose" }, TODAY).state).toBe("inRange");
   });
 });
 
@@ -122,6 +144,23 @@ describe("feeding table", () => {
     expect(f({ direction: "lose", trend: "falling", intake: marked(null), goal }).answer).toBe("weightOnly");
     expect(f({ direction: "lose", trend: "unknown", intake: marked(null), goal }).answer).toBe("noData");
     expect(f({ direction: undefined, trend: "unknown", intake: marked(null), goal }).answer).toBe("noData");
+  });
+
+  test("inside or beyond the goal range the weight card and the feeding card agree", () => {
+    const g: Goal = { minKg: 18, maxKg: 20 };
+    const both = (kg: number, perWeek: number, direction: "lose" | "gain" | "maintain") => {
+      const w = weightVerdict(series(kg, perWeek), { ...g, direction }, TODAY);
+      return [w.ok, f({ direction, trend: w.trend, position: w.position, intake: marked(1000), goal }).answer];
+    };
+    expect(both(23, -0.2, "lose")).toEqual([true, "right"]);
+    expect(both(23, 0, "lose")).toEqual([false, "notLosing"]);
+    expect(both(19, 0, "lose")).toEqual([true, "right"]); // reached and holding
+    expect(both(17, 0.1, "lose")).toEqual([false, "right"]); // too light, on the way back
+    expect(both(17, -0.2, "lose")).toEqual([false, "notEnough"]);
+    expect(both(22, 0.2, "gain")).toEqual([false, "moreOrMissing"]);
+    expect(both(22, -0.1, "maintain")).toEqual([true, "right"]); // back to the range
+    expect(both(22, 0, "maintain")).toEqual([false, "notLosing"]);
+    expect(both(16, 0, "maintain")).toEqual([false, "notGaining"]);
   });
 
   test("an estimate never concludes too little, but may conclude more than the goal", () => {
@@ -181,6 +220,13 @@ describe("intake", () => {
     const w = intakeBetween(build({ entries, foods }), ago(28), ago(1), TODAY);
     expect(w.treatShare).toBeCloseTo(0.1);
     expect(w.uneatenDays).toBe(1);
+  });
+
+  test("a week uses its marked days if it has any, and skips unlogged ones", () => {
+    const days = build({ entries: [meal(ago(1), [item("k", 900)]), meal(ago(2), [item("k", 700)]), meal(ago(3), [item("k", 100)], { mealKind: "treat" })], marks: [ago(2)] });
+    expect(averageIntake(days, [ago(1), ago(3), ago(4)], TODAY)).toEqual({ n: 2, avg: 500, treats: 50, estimate: true });
+    expect(averageIntake(days, [ago(1), ago(2), ago(3)], TODAY)).toEqual({ n: 1, avg: 700, treats: 0, estimate: false });
+    expect(averageIntake(days, [ago(9)], TODAY)).toEqual({ n: 0, avg: null, treats: null, estimate: false });
   });
 
   test("weigh-ins of one day are averaged", () => {

@@ -1,8 +1,8 @@
 import { addDays, dayOf, diffDays, type Day } from "./dates";
 import type { Span } from "./compare";
-import { resolveItem, type FoodIndex } from "./foods";
+import { foodKey, resolveItem, type FoodIndex } from "./foods";
 import { BASELINE_DAYS, PHASE_DAYS } from "./thresholds";
-import type { Entry, Item } from "./types";
+import type { Entry, FoodInfo, Item } from "./types";
 
 export type Reintro = { id: string; ingredients: string[]; start: Day; weeks: number };
 
@@ -130,4 +130,24 @@ export function reintroSpans(t: Trial, r: Reintro, today: Day): { before: Span; 
   if (next && addDays(next, -1) < to) to = addDays(next, -1);
   else if (!next && planned < to && t.status !== "active") to = planned;
   return { before: latestSpan(t, today, PHASE_DAYS), after: { from: r.start, to } };
+}
+
+/** Foods eaten since the start that the trial does not allow or cannot judge (`bad` is null). */
+export function wouldBreak(t: Trial, entries: Entry[], foods: FoodIndex, timeZone: string, today: Day) {
+  const rows = new Map<string, { key: string; name: string; food?: FoodInfo; bad: string[] | null }>();
+  for (const e of entries) {
+    if (e.type !== "meal" || e.appetite === "none") continue;
+    const day = dayOf(e.at, timeZone);
+    if (!coversDay(t, day, today)) continue;
+    for (const item of e.items ?? []) {
+      const food = resolveItem(item, foods);
+      const check = checkItems(t, [item], foods, day);
+      const bad = check.unknown.length ? null : (check.breaks[0]?.ingredients ?? []);
+      if (bad?.length === 0) continue;
+      const key = foodKey(item, food);
+      const before = rows.get(key)?.bad ?? [];
+      rows.set(key, { key, name: food?.name ?? item.name.trim(), food, bad: bad && [...new Set([...before, ...bad])] });
+    }
+  }
+  return [...rows.values()];
 }

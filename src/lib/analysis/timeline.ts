@@ -1,31 +1,26 @@
 import type { Bucket } from "./buckets";
 import { addDays, type Day } from "./dates";
 import type { Days } from "./days";
-import { feedingDay } from "./feeding";
+import { averageIntake } from "./feeding";
 import { metricValue, stat, type DailyMetric, type Stat } from "./metrics";
 import type { SwitchView } from "./switches";
-import { SWITCH_WINDOW } from "./thresholds";
+import { SWITCH_WINDOW, WEIGHT_GAP_DAYS } from "./thresholds";
 
 /** One metric per bucket: the mean over logged days; nothing logged stays null. */
 export const bucketStats = (days: Days, buckets: Bucket[], metric: DailyMetric): Stat[] =>
   buckets.map((b) => stat(b.days.map((d) => metricValue(days.get(d), metric))));
 
-/** Calories per bucket, and whether unmarked days (which may miss meals) went into it. */
-export function bucketCalories(days: Days, buckets: Bucket[], today: Day): (Stat & { estimate: boolean })[] {
-  return buckets.map((b) => {
-    const usable = b.days.map((d) => feedingDay(days, d, today)).filter((f) => f !== null && f !== "unknown");
-    return { ...stat(usable.map((f) => f.kcal)), estimate: usable.some((f) => !f.marked) };
-  });
-}
+/** Calories per bucket, by the same rule as the weekly chart on Health. */
+export const bucketCalories = (days: Days, buckets: Bucket[], today: Day) => buckets.map((b) => averageIntake(days, b.days, today));
 
-/** Whether two weight points are close enough to join: no line across more than six weeks. */
+/** Whether two weight points are close enough to join: no line across a longer gap. */
 export function joinsWeights(buckets: Bucket[], earlier: number, later: number): boolean {
   // The nominal width: the first and last bucket are cut off at the range.
   const size = Math.max(...buckets.map((b) => b.days.length));
-  return (later - earlier) * size <= 42;
+  return (later - earlier) * size <= WEIGHT_GAP_DAYS;
 }
 
-export type Period = { name: string; from: Day; to: Day; approximate?: boolean };
+export type Period = { name: string; from: Day; to: Day; approximate?: boolean; approximateEnd?: boolean };
 
 /**
  * The main food over time. Changes inside the range (markers and detected switches) start

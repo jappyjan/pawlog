@@ -4,7 +4,7 @@ import type { Span } from "./compare";
 export type ChangeKind = "food" | "medStart" | "medEnd" | "vet" | "trialStart" | "reintro" | "trialEnd";
 
 /** Something that happened on a day and could explain a change. */
-export type ChangeEvent = { id: string; kind: ChangeKind; day: Day; name: string; approximate?: boolean };
+export type ChangeEvent = { id: string; kind: ChangeKind; day: Day; name: string; ingredients?: string[]; approximate?: boolean };
 
 /**
  * Equal windows either side of a change; the change day belongs to "after". While the

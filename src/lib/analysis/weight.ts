@@ -14,10 +14,10 @@ import {
 export type WeighDay = { day: Day; kg: number };
 export type Trend = "rising" | "falling" | "flat" | "unknown";
 
-/** Daily mean weight, oldest first. */
-export function weighDays(days: Days): WeighDay[] {
+/** Daily mean weight, oldest first. `from` leaves out a trial's baseline far before the range. */
+export function weighDays(days: Days, from: Day = ""): WeighDay[] {
   return [...days.values()]
-    .filter((d) => d.weight)
+    .filter((d) => d.weight && d.day >= from)
     .map((d) => ({ day: d.day, kg: d.weight!.sum / d.weight!.n }))
     .sort((a, b) => a.day.localeCompare(b.day));
 }
@@ -91,14 +91,23 @@ export type WeightVerdict = WeightTrend & {
   ok: boolean | null;
 };
 
-export function weightVerdict(weighins: WeighDay[], goal: Goal, today: Day): WeightVerdict {
+/** With only the far end of the range set, that end is what a loss or gain aims for. */
+function aim({ direction, minKg, maxKg }: Goal): Goal {
+  if (direction === "lose") return { direction, minKg, maxKg: maxKg ?? minKg };
+  if (direction === "gain") return { direction, minKg: minKg ?? maxKg, maxKg };
+  return { direction, minKg, maxKg };
+}
+
+export function weightVerdict(weighins: WeighDay[], goalSet: Goal, today: Day): WeightVerdict {
+  const goal = aim(goalSet);
   const t = weightTrend(weighins, today);
-  const position = t.currentKg === null ? null : positionIn(t.currentKg, goal);
+  // An old weigh-in does not say where the weight is now.
+  const position = t.currentKg === null || !t.count ? null : positionIn(t.currentKg, goal);
   const { direction } = goal;
 
   let vet: WeightVerdict["vet"] = null;
   if (t.perWeekShare !== null && -t.perWeekShare > FAST_LOSS_PER_WEEK) vet = "fastLoss";
-  else if (direction !== "lose") {
+  else if (direction !== "lose" || position === "below") {
     const month = weighins.filter((w) => w.day <= today && w.day >= addDays(today, -SUMMARY_DAYS));
     if (month.length >= 2 && (month[0].kg - month.at(-1)!.kg) / month[0].kg > UNINTENDED_LOSS) vet = "unintendedLoss";
   }
@@ -132,12 +141,11 @@ export function weightVerdict(weighins: WeighDay[], goal: Goal, today: Day): Wei
     etaDay = day < today ? today : day;
   }
 
-  const ok =
-    state === "none" || state === "fewData"
+  const ok = vet
+    ? false
+    : state === "none" || state === "fewData"
       ? null
-      : vet
-        ? false
-        : state === "onTrack" || state === "inRange" || state === "steady" || state === "noGoal";
+      : state === "onTrack" || state === "inRange" || state === "steady" || state === "noGoal";
 
   return {
     ...t,

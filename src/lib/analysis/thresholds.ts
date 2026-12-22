@@ -22,6 +22,14 @@ export const LOOSE_SHARE_HIGH = 0.25;
 /** A day with a stool scored this or looser is a "loose day". */
 export const LOOSE_SCORE = 5;
 export const IDEAL_STOOL: readonly [number, number] = [2, 3];
+/** The further from here, the worse a stool score. */
+export const IDEAL_STOOL_CENTRE = (IDEAL_STOOL[0] + IDEAL_STOOL[1]) / 2;
+/** A stool this loose is a warning sign on its own. */
+export const WARNING_SCORE = 6;
+/** Change of the walking minutes a day, as a share, that counts as more or less. */
+export const WALKING_CHANGE = 0.15;
+/** Change of the calories a day, as a share, that counts as more or less. */
+export const INTAKE_CHANGE = 0.05;
 /** Meaningful weight change, as a share of body weight. */
 export const WEIGHT_CHANGE_SHARE = 0.01;
 
@@ -42,6 +50,8 @@ export const MAX_ETA_DAYS = 364;
 export const FAST_LOSS_PER_WEEK = 0.02;
 /** Losing more than this within four weeks without wanting to is worth mentioning. */
 export const UNINTENDED_LOSS = 0.05;
+/** Weigh-ins further apart than this are not joined by a line. */
+export const WEIGHT_GAP_DAYS = 42;
 
 /** Intake within ±this of the calorie goal counts as on goal. */
 export const ON_GOAL = 0.05;
@@ -60,17 +70,20 @@ export const FAMILY_ALPHA = 0.1;
 /** "Not exposed" needs food information on this share of the window's days (all, for short windows). */
 export const KNOWN_SHARE = 0.8;
 export const SHORT_WINDOW = 3;
+/** On this share of the days with meals or more, a food is eaten "almost every day". */
+export const ALMOST_EVERY_DAY = 0.8;
 
 export const BEFORE_AFTER_DAYS = [14, 28, 56] as const;
 export const BASELINE_DAYS = 28;
 /** Substitute comparison when there is no baseline: first vs. latest two weeks. */
 export const PHASE_DAYS = 14;
 export const TRIAL_DEFAULT_WEEKS = 8;
-export const TRIAL_MAX_WEEKS = 26;
 export const REINTRO_DEFAULT_WEEKS = 2;
 
-/** Food switches: a food is new after this many logged days without it… */
+/** Food switches: a food is new when, over this many logged days before… */
 export const SWITCH_ABSENT_DAYS = 14;
+/** …it was eaten on no more than this many (a sample, a one-off)… */
+export const SWITCH_MAX_BEFORE = 2;
 /** …and established when it is on at least half of the following logged days. */
 export const SWITCH_WINDOW = 14;
 export const SWITCH_MIN_SHARE = 0.5;

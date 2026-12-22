@@ -14,9 +14,21 @@ function formatter(timeZone: string) {
   return f;
 }
 
-/** The calendar day an instant falls on in a timezone. */
+const SLOT = 15 * 60_000;
+const daysBySlot = new Map<string, Map<number, Day>>();
+
+/**
+ * The calendar day an instant falls on in a timezone. Formatting is slow and the analysis
+ * asks many thousands of times, so the answer is kept per quarter of an hour: no timezone
+ * starts a day anywhere else.
+ */
 export function dayOf(ts: number, timeZone: string): Day {
-  return formatter(timeZone).format(ts);
+  let days = daysBySlot.get(timeZone);
+  if (!days) daysBySlot.set(timeZone, (days = new Map()));
+  const slot = Math.floor(ts / SLOT);
+  let day = days.get(slot);
+  if (!day) days.set(slot, (day = formatter(timeZone).format(ts)));
+  return day;
 }
 
 const toUtc = (day: Day) => {

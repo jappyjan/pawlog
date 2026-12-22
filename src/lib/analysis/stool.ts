@@ -1,4 +1,4 @@
-import { IDEAL_STOOL, LOOSE_SCORE } from "./thresholds";
+import { IDEAL_STOOL, LOOSE_SCORE, WARNING_SCORE } from "./thresholds";
 
 export type StoolLike = {
   stoolScore?: number;
@@ -18,7 +18,7 @@ export function stoolScoreOf(e: StoolLike): number | undefined {
 export function stoolWarning(e: StoolLike): boolean {
   const s = stoolScoreOf(e);
   return (
-    (s !== undefined && s >= 6) ||
+    (s !== undefined && s >= WARNING_SCORE) ||
     e.stoolColor === "black" ||
     e.stoolColor === "red" ||
     !!e.stoolFlags?.some((f) => f === "blood" || f === "worms")

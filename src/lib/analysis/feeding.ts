@@ -2,7 +2,7 @@ import { addDays, dayRange, type Day } from "./dates";
 import type { Days } from "./days";
 import { mean } from "./metrics";
 import { DEFAULT_TREAT_LIMIT_PCT, MIN_DAYS_AVERAGE, MIN_MARKED_DAYS, ON_GOAL, SUMMARY_DAYS } from "./thresholds";
-import type { Trend } from "./weight";
+import type { Position, Trend } from "./weight";
 
 export type FeedingDay = { day: Day; kcal: number; treatKcal: number; marked: boolean; uneaten: boolean };
 
@@ -54,6 +54,14 @@ export function intakeBetween(days: Days, from: Day, to: Day, today: Day, minDay
   };
 }
 
+/** A week or bucket: its fully logged days where it has any, otherwise an estimate from the others. */
+export function averageIntake(days: Days, list: Day[], today: Day) {
+  const usable = list.map((d) => feedingDay(days, d, today)).filter((f) => f !== null && f !== "unknown");
+  const marked = usable.filter((f) => f.marked);
+  const used = marked.length ? marked : usable;
+  return { n: used.length, avg: mean(used.map((f) => f.kcal)), treats: mean(used.map((f) => f.treatKcal)), estimate: used.length > 0 && !marked.length };
+}
+
 /** The last 28 days: up to today once it is marked, otherwise up to yesterday. */
 export function feedingWindow(days: Days, today: Day): { from: Day; to: Day } {
   const to = days.get(today)?.marked ? today : addDays(today, -1);
@@ -92,26 +100,38 @@ export type FeedingVerdict = {
   vet?: boolean;
 };
 
+/**
+ * Where the weight should go from here. The goal's direction, unless the range says
+ * otherwise: once it is reached, holding steady is right too, and beyond it no further.
+ */
+function wantedTrends(direction: "lose" | "gain" | "maintain", position: Position): Trend[] {
+  if (direction === "maintain") return [position === "above" ? "falling" : position === "below" ? "rising" : "flat"];
+  const [on, back, beyond] = direction === "lose" ? (["falling", "rising", "below"] as const) : (["rising", "falling", "above"] as const);
+  return position === "in" ? [on, "flat"] : position === beyond ? ["flat", back] : [on];
+}
+
 /** The weight trend outweighs the calorie goal, which is only an estimate. */
 export function feedingVerdict(input: {
   direction: "lose" | "gain" | "maintain" | undefined;
   trend: Trend;
+  /** Where the weight is in the goal range, if there is one. */
+  position?: Position;
   intake: Pick<Intake, "avg" | "mode">;
   goal: number | undefined;
 }): FeedingVerdict {
-  const { direction, trend, intake, goal } = input;
+  const { direction, trend, position = null, intake, goal } = input;
   const estimate = intake.mode === "estimate";
   let vsGoal = intakeVsGoal(intake.avg, goal);
   // With meals possibly missing, "over" is safe to say and "under" or "on" are not.
   if (estimate && vsGoal !== "over") vsGoal = null;
   if (intake.avg === null) return { answer: direction && trend !== "unknown" ? "weightOnly" : "noData", ok: null, vsGoal };
+  if (trend === "unknown" && (direction || vsGoal)) return { answer: "paper", ok: null, vsGoal };
   if (!direction) return { answer: "weightOnly", ok: null, vsGoal };
-  if (trend === "unknown") return { answer: "paper", ok: null, vsGoal };
-  const wanted = direction === "lose" ? "falling" : direction === "gain" ? "rising" : "flat";
-  if (trend === wanted) return { answer: "right", ok: true, vsGoal, goalIsEstimate: vsGoal === "under" || vsGoal === "over" };
+  const wanted = wantedTrends(direction, position);
+  if (wanted.includes(trend)) return { answer: "right", ok: true, vsGoal, goalIsEstimate: vsGoal === "under" || vsGoal === "over" };
   if (trend === "rising") return { answer: vsGoal === "over" ? "moreThanNeeded" : "moreOrMissing", ok: false, vsGoal };
   if (trend === "flat") {
-    if (direction === "lose") return { answer: "notLosing", ok: false, vsGoal };
+    if (wanted[0] === "falling") return { answer: "notLosing", ok: false, vsGoal };
     return { answer: estimate ? "notGainingMayMissMeals" : "notGaining", ok: false, vsGoal };
   }
   // Falling although a gain or a steady weight is wanted.

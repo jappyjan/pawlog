@@ -2,7 +2,7 @@ import type { Entry, FoodInfo, Item } from "./types";
 
 export type FoodIndex = { byId: Map<string, FoodInfo>; byName: Map<string, FoodInfo | null> };
 
-const nameKey = (name: string) => name.trim().toLowerCase();
+export const nameKey = (name: string) => name.trim().toLowerCase();
 
 /**
  * Looks foods up by id, and by exact name for items logged without one. A name shared by
@@ -52,6 +52,8 @@ export function mealCalories(e: Entry, foods: FoodIndex): MealCalories {
     const total = e.kcal ?? 0;
     return { total, treats: treatMeal ? total : 0, unknown: e.kcal === undefined };
   }
+  // A total stored without any item's calories already stands for the whole meal.
+  const whole = e.kcal !== undefined && e.items.every((i) => i.kcal === undefined);
   let derived = 0;
   let treats = 0;
   let unknown = false;
@@ -65,6 +67,7 @@ export function mealCalories(e: Entry, foods: FoodIndex): MealCalories {
     if (item.kcal === undefined) derived += kcal;
     if (treatMeal || food?.kind === "treat") treats += kcal;
   }
+  if (whole) return { total: e.kcal!, treats: treatMeal ? e.kcal! : Math.min(e.kcal!, Math.round(treats)), unknown: false };
   const total = (e.kcal ?? 0) + Math.round(derived);
   return { total, treats: Math.min(total, Math.round(treats)), unknown };
 }
