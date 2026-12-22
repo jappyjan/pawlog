@@ -60,6 +60,7 @@ export const create = mutation({
     const endsAt = schedule?.endsOn ? schedule.endsAt : undefined;
     const dueAts = schedule?.firstDueAts.filter((t) => endsAt === undefined || t <= endsAt) ?? [];
     if (schedule && endsAt !== undefined && !dueAts.length) throw new ConvexError("The end date is before the first dose");
+    if (startedOn && endsAt !== undefined && schedule?.endsOn && startedOn > schedule.endsOn) throw new ConvexError("The end is before the start");
     const medicationId = await ctx.db.insert("medications", {
       ...fields,
       dogId,
@@ -111,6 +112,7 @@ export const update = mutation({
     await requireDog(ctx, med.dogId);
     const fields = clean(rest);
     if (!fields.name) throw new ConvexError("Name is required");
+    if (startedOn && end && startedOn > end.endsOn) throw new ConvexError("The end is before the start");
     await ctx.db.patch(medicationId, fields);
     if (startedOn !== undefined) await ctx.db.patch(medicationId, { startedOn: startedOn ? checkPastDay(startedOn) : undefined });
     const title = `${fields.name}${fields.dosage ? ` (${fields.dosage})` : ""}`;
@@ -163,7 +165,19 @@ export const setActive = mutation({
     // Remember pauses, so long-term views can show when it was actually given.
     let pauses = med.pauses ?? [];
     if (med.active && !active) pauses = [...pauses.slice(-199), { from: Date.now() }];
-    else if (!med.active && active) pauses = pauses.map((p, i) => (i === pauses.length - 1 && p.to === undefined ? { ...p, to: Date.now() } : p));
+    else if (!med.active && active) {
+      const last = pauses.at(-1);
+      if (last && last.to === undefined) pauses = [...pauses.slice(0, -1), { ...last, to: Date.now() }];
+      else {
+        // Paused before pauses were recorded: it was given until the last dose at the latest known.
+        const dose = await ctx.db
+          .query("events")
+          .withIndex("by_medication_at", (q) => q.eq("medicationId", medicationId).lte("at", Date.now()))
+          .order("desc")
+          .first();
+        pauses = [...pauses.slice(-199), { from: dose?.at ?? med._creationTime, to: Date.now() }];
+      }
+    }
     await ctx.db.patch(medicationId, { active, pauses: pauses.length ? pauses : undefined });
     const reminders = await ctx.db
       .query("reminders")

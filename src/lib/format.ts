@@ -112,6 +112,7 @@ const SERVER_ERRORS: Record<string, keyof typeof import("../i18n/en").en.errors.
   "Too many entries": "tooMany",
   "The end is before the start": "endBeforeStart",
   "That is before the trial started": "beforeTrial",
+  "A slip or reintroduction is before that start": "startAfterEntries",
   "Behaviour not found": "notFound",
   "Pick a file first": "pickFile",
   "Too many files": "tooManyFiles",

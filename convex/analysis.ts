@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { query } from "./_generated/server";
 import { requireDog, requireDogRows } from "./lib";
+import { EARLIEST_AT } from "./limits";
 import type { Doc } from "./_generated/dataModel";
 
 /** Only what the analysis reads, to keep the answer small. */
@@ -77,6 +78,7 @@ export const overview = query({
           : await ctx.db
               .query("events")
               .withIndex("by_medication_at", (q) => q.eq("medicationId", m._id))
+              .filter((q) => q.eq(q.field("dogId"), dogId))
               .first();
         return {
           id: m._id as string,
@@ -95,18 +97,18 @@ export const overview = query({
   },
 });
 
-/** When the dog's log begins, for the "all" range. */
+/** When the dog's log begins, for the "all" range. Entries with a mistyped year long ago don't count. */
 export const firstEntry = query({
   args: { dogId: v.id("dogs") },
   handler: async (ctx, { dogId }) => {
     await requireDog(ctx, dogId);
     const event = await ctx.db
       .query("events")
-      .withIndex("by_dog_at", (q) => q.eq("dogId", dogId))
+      .withIndex("by_dog_at", (q) => q.eq("dogId", dogId).gte("at", EARLIEST_AT))
       .first();
     const log = await ctx.db
       .query("behaviourLogs")
-      .withIndex("by_dog_at", (q) => q.eq("dogId", dogId))
+      .withIndex("by_dog_at", (q) => q.eq("dogId", dogId).gte("at", EARLIEST_AT))
       .first();
     const ats = [event?.at, log?.at].filter((x) => x !== undefined);
     return ats.length ? Math.min(...ats) : null;

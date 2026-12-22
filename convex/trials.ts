@@ -5,6 +5,7 @@ import { bounded, checkDay, checkPastDay, requireDog } from "./lib";
 import { trialConclusion, trialMode } from "./schema";
 import { knownIngredients } from "./foods";
 import { normalizeIngredients } from "./ingredients";
+import { TRIAL_MAX_WEEKS } from "./limits";
 
 const MAX_TRIALS = 100;
 const MAX_REINTROS = 20;
@@ -31,7 +32,7 @@ const fields = {
 };
 
 function checkWeeks(weeks: number) {
-  if (!Number.isInteger(weeks) || weeks < 1 || weeks > 26) throw new ConvexError("Plan between 1 and 26 weeks");
+  if (!Number.isInteger(weeks) || weeks < 1 || weeks > TRIAL_MAX_WEEKS) throw new ConvexError("Plan between 1 and 26 weeks");
   return weeks;
 }
 
@@ -88,7 +89,20 @@ export const update = mutation({
   args: { trialId: v.id("trials"), ...fields },
   handler: async (ctx, { trialId, ...args }) => {
     const trial = await own(ctx, trialId);
-    await ctx.db.patch(trialId, await values(ctx, trial.householdId, args));
+    const next = await values(ctx, trial.householdId, args);
+    if (trial.endedOn && next.start > trial.endedOn) throw new ConvexError("The end is before the start");
+    if (trial.reintros.some((r) => r.start < next.start) || trial.manualSlips.some((s) => s.day < next.start))
+      throw new ConvexError("A slip or reintroduction is before that start");
+    await ctx.db.patch(trialId, next);
+  },
+});
+
+/** Add ingredients to the list without touching what someone else may be editing. */
+export const allow = mutation({
+  args: { trialId: v.id("trials"), ingredients: v.array(v.string()) },
+  handler: async (ctx, { trialId, ingredients }) => {
+    const trial = await own(ctx, trialId);
+    await ctx.db.patch(trialId, { ingredients: await ingredientList(ctx, trial.householdId, [...trial.ingredients, ...ingredients]) });
   },
 });
 
@@ -107,14 +121,14 @@ export const end = mutation({
   },
 });
 
-/** Undo an accidental finish. */
+/** Undo an accidental finish. The conclusion and note stay, to be offered at the next one. */
 export const reopen = mutation({
   args: { trialId: v.id("trials") },
   handler: async (ctx, { trialId }) => {
     const trial = await own(ctx, trialId);
     if (trial.status === "active") return;
     await noneActive(ctx, trial.dogId);
-    await ctx.db.patch(trialId, { status: "active", endedOn: undefined, conclusion: undefined, endNote: undefined });
+    await ctx.db.patch(trialId, { status: "active", endedOn: undefined });
   },
 });
 

@@ -43,9 +43,22 @@ export const all = query({
   },
 });
 
-/** Ingredient names as the household already spells them. */
+/** Ingredient names as the household already spells them, on foods and in every dog's trials. */
 export async function knownIngredients(ctx: QueryCtx, householdId: Id<"households">) {
-  return (await householdFoods(ctx, householdId)).flatMap((f) => f.ingredients ?? []);
+  const foods = await householdFoods(ctx, householdId);
+  const dogs = await ctx.db
+    .query("dogs")
+    .withIndex("by_household", (q) => q.eq("householdId", householdId))
+    .collect();
+  const trials = await Promise.all(
+    dogs.map((d) =>
+      ctx.db
+        .query("trials")
+        .withIndex("by_dog", (q) => q.eq("dogId", d._id))
+        .collect(),
+    ),
+  );
+  return [...foods.flatMap((f) => f.ingredients ?? []), ...trials.flat().flatMap((t) => [...t.ingredients, ...t.reintros.flatMap((r) => r.ingredients)])];
 }
 
 async function tags(ctx: MutationCtx, householdId: Id<"households">, list: string[] | null | undefined) {

@@ -20,6 +20,7 @@ import type * as foods from "../foods.js";
 import type * as households from "../households.js";
 import type * as ingredients from "../ingredients.js";
 import type * as lib from "../lib.js";
+import type * as limits from "../limits.js";
 import type * as meals from "../meals.js";
 import type * as medications from "../medications.js";
 import type * as notify from "../notify.js";
@@ -50,6 +51,7 @@ declare const fullApi: ApiFromModules<{
   households: typeof households;
   ingredients: typeof ingredients;
   lib: typeof lib;
+  limits: typeof limits;
   meals: typeof meals;
   medications: typeof medications;
   notify: typeof notify;

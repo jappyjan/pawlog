@@ -2,6 +2,7 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { EARLIEST_DAY } from "./limits";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -73,9 +74,10 @@ export async function requireDogRows(ctx: Ctx, dogId: Id<"dogs">, rows: { househ
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** A real calendar day "YYYY-MM-DD". */
+/** A real calendar day "YYYY-MM-DD", and no mistyped year long ago. */
 export function checkDay(day: string) {
-  if (!DAY.test(day) || new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) !== day) throw new ConvexError("That date doesn't exist");
+  const at = DAY.test(day) ? Date.parse(`${day}T00:00:00Z`) : NaN;
+  if (Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== day || day < EARLIEST_DAY) throw new ConvexError("That date doesn't exist");
   return day;
 }
 

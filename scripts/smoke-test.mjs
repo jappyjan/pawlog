@@ -152,12 +152,15 @@ assert(blocked, "non-members cannot read the dog's data");
 const today = new Date().toISOString().slice(0, 10);
 const dayBack = (n) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 const thisMonth = today.slice(0, 7);
-const rejects = async (promise) => {
+/** Refused, and for the reason given: a call that fails for another one proves nothing. */
+const rejects = async (promise, reason) => {
   try {
     await promise;
     return false;
-  } catch {
-    return true;
+  } catch (e) {
+    if (!reason || e.data === reason) return true;
+    console.error(`refused with "${e.data ?? e.message}" instead of "${reason}"`);
+    return false;
   }
 };
 const dogNow = async () => await a.query(api.dogs.get, { dogId });
@@ -189,7 +192,8 @@ assert(marked.length === 1 && marked[0] === today, "a fully logged day is one sh
 await b.mutation(api.dayMarks.set, { dogId, day: today, on: false });
 assert((await a.query(api.dayMarks.list, { dogId, from: dayBack(30), to: today })).length === 0, "marks can be undone");
 await a.mutation(api.dayMarks.set, { dogId, day: today, on: true });
-assert(await rejects(a.mutation(api.dayMarks.set, { dogId, day: "2999-01-01", on: true })), "future days can't be marked");
+assert(await rejects(a.mutation(api.dayMarks.set, { dogId, day: "2999-01-01", on: true }), "That date is in the future"), "future days can't be marked");
+assert(await rejects(a.mutation(api.dayMarks.set, { dogId, day: "0202-05-03", on: true }), "That date doesn't exist"), "mistyped years are refused");
 
 const duck = await a.mutation(api.foods.create, { name: "Duck pot", kind: "wet", unit: "g", kcalPer: 100, ingredients: ["  Duck ", "duck", "Camel"] });
 const foodNow = async (id) => (await a.query(api.foods.all, {})).find((f) => f._id === id);
@@ -207,27 +211,45 @@ assert(!(await a.query(api.foods.list, {})).some((f) => f._id === duck) && (awai
 
 const trialArgs = { mode: "only", ingredients: ["kangaroo", "Potato"], start: dayBack(20), weeks: 8 };
 const trialId = await a.mutation(api.trials.create, { dogId, ...trialArgs });
-assert(await rejects(b.mutation(api.trials.create, { dogId, ...trialArgs })), "one active trial per dog");
-assert(await rejects(a.mutation(api.trials.update, { trialId, ...trialArgs, weeks: 27 })), "trial length is bounded");
+assert(await rejects(b.mutation(api.trials.create, { dogId, ...trialArgs }), "A trial is already running"), "one active trial per dog");
+assert(await rejects(a.mutation(api.trials.update, { trialId, ...trialArgs, weeks: 27 }), "Plan between 1 and 26 weeks"), "trial length is bounded");
 await b.mutation(api.trials.update, { trialId, ...trialArgs, note: "with the vet" });
 await b.mutation(api.trials.addSlip, { trialId, day: dayBack(2), text: "found a bone" });
 const mealId = await a.mutation(api.events.log, { dogId, type: "meal", mealKind: "meal", items: [{ name: "Beef bits", kcal: 100 }] });
 await a.mutation(api.trials.ignoreSlip, { trialId, eventId: mealId, ignored: true });
 await a.mutation(api.trials.addReintro, { trialId, ingredients: ["chicken"], start: dayBack(1), weeks: 2 });
+await b.mutation(api.trials.allow, { trialId, ingredients: ["Quail", "kangaroo"] });
+assert(await rejects(a.mutation(api.trials.update, { trialId, ...trialArgs, start: today }), "A slip or reintroduction is before that start"), "a trial can't start after its slips");
+const otherOwnDog = await a.mutation(api.dogs.create, { name: "Second" });
+const otherMeal = await a.mutation(api.events.log, { dogId: otherOwnDog, type: "meal", items: [{ name: "x" }] });
+assert(await rejects(a.mutation(api.trials.ignoreSlip, { trialId, eventId: otherMeal, ignored: true }), "Not allowed"), "another dog's meal is no slip here");
 let trial = (await b.query(api.trials.list, { dogId }))[0];
-assert(trial.note === "with the vet" && trial.ingredients.join() === "kangaroo,potato", "partner edits the running trial");
+assert(trial.note === "with the vet" && trial.ingredients.join() === "kangaroo,potato,quail", "partner edits the running trial");
 assert(trial.manualSlips.length === 1 && trial.ignoredSlips.length === 1 && trial.reintros.length === 1, "slips and reintroductions are stored");
 await a.mutation(api.trials.removeSlip, { trialId, id: trial.manualSlips[0].id });
 await a.mutation(api.trials.removeReintro, { trialId, id: trial.reintros[0].id });
 await a.mutation(api.trials.end, { trialId, status: "finished", endedOn: today, conclusion: "unclear" });
 trial = (await a.query(api.trials.list, { dogId }))[0];
 assert(trial.status === "finished" && trial.manualSlips.length === 0 && trial.reintros.length === 0, "a trial can be finished");
+await b.mutation(api.trials.reopen, { trialId });
+trial = (await a.query(api.trials.list, { dogId }))[0];
+assert(trial.status === "active" && trial.endedOn === undefined && trial.conclusion === "unclear", "a reopened trial runs again and keeps its conclusion");
+await a.mutation(api.trials.end, { trialId, status: "finished", endedOn: today, conclusion: "unclear" });
+const secondTrial = await a.mutation(api.trials.create, { dogId: otherOwnDog, ...trialArgs, ingredients: ["Camel milk"] });
+const goat = await b.mutation(api.foods.create, { name: "Goat pot", kind: "wet", unit: "g", ingredients: ["camel MILK"] });
+assert((await foodNow(goat)).ingredients.join() === "Camel milk", "a name first used in any dog's trial keeps its spelling");
+await b.mutation(api.trials.remove, { trialId: secondTrial });
+assert((await a.query(api.trials.list, { dogId: otherOwnDog })).length === 0, "a trial can be deleted");
+await a.mutation(api.dogs.remove, { dogId: otherOwnDog });
 
 const markerId = await a.mutation(api.foodChanges.add, { dogId, day: dayBack(3), foodId: kibble, note: "new bag" });
 await b.mutation(api.foodChanges.update, { changeId: markerId, day: dayBack(4), foodName: "Something new" });
 await a.mutation(api.foodChanges.dismiss, { dogId, day: dayBack(10), key: kibble });
 let changes = await b.query(api.foodChanges.list, { dogId });
 assert(changes.length === 2 && changes.find((c) => c._id === markerId).foodName === "Something new", "markers and dismissals are shared");
+await b.mutation(api.foodChanges.remove, { changeId: changes.find((c) => c._id !== markerId)._id });
+changes = await a.query(api.foodChanges.list, { dogId });
+assert(changes.length === 1 && changes[0]._id === markerId, "a dismissal can be taken back");
 
 // A medication with a start date and a recorded pause.
 await a.mutation(api.medications.update, { medicationId: medId, name: "Apoquel", end: null, startedOn: dayBack(9) });
@@ -235,6 +257,11 @@ await b.mutation(api.medications.setActive, { medicationId: medId, active: false
 await b.mutation(api.medications.setActive, { medicationId: medId, active: true });
 let overview = await a.query(api.analysis.overview, { dogId });
 assert(overview.medications[0].startedOn === dayBack(9) && overview.medications[0].pauses.length === 1 && overview.medications[0].pauses[0].to, "start date and pause are recorded");
+await a.mutation(api.medications.update, { medicationId: medId, name: "Apoquel", end: null });
+overview = await a.query(api.analysis.overview, { dogId });
+assert(overview.medications[0].startedOn === dayBack(9), "an old client saving a medication keeps its start date");
+const paws = await a.mutation(api.behaviours.create, { dogId, name: "Licking" });
+await b.mutation(api.behaviours.log, { behaviourId: paws, severity: 2 });
 
 // Months of history, including entries older than a year.
 const old = Date.now() - 400 * 86_400_000;
@@ -244,6 +271,11 @@ const monthOf = async (m) => await b.query(api.analysis.month, { dogId, month: m
 assert((await monthOf(oldMonth)).events.some((e) => e.id === oldId && e.notes === "first check-up"), "old entries are in their month");
 assert((await a.query(api.analysis.firstEntry, { dogId })) === old, "'all' starts at the first entry");
 assert((await monthOf(thisMonth)).events.length >= 4, "the current month has today's entries");
+assert((await monthOf(thisMonth)).behaviourLogs.some((l) => l.behaviourId === paws && l.severity === 2), "months hold the behaviour entries");
+assert((await a.query(api.analysis.overview, { dogId })).behaviours.some((x) => x._id === paws), "the overview lists the behaviours");
+const typo = await a.mutation(api.events.log, { dogId, type: "note", at: Date.UTC(1970, 5, 1), notes: "mistyped year" });
+assert((await a.query(api.analysis.firstEntry, { dogId })) === old, "an entry with a mistyped year is not the beginning");
+await a.mutation(api.events.remove, { eventId: typo });
 await a.mutation(api.events.update, { eventId: oldId, at: old + 40 * 86_400_000, notes: "moved" });
 assert(!(await monthOf(oldMonth)).events.some((e) => e.id === oldId), "moving an entry moves it between months");
 await a.mutation(api.events.remove, { eventId: oldId });
@@ -263,29 +295,32 @@ const reads = [
   ["trials.list", api.trials.list, { dogId }],
   ["foodChanges.list", api.foodChanges.list, { dogId }],
 ];
-for (const [name, fn, args] of reads) assert(await rejects(outsider.query(fn, args)), `outsider cannot read ${name}`);
+for (const [name, fn, args] of reads) assert(await rejects(outsider.query(fn, args), "Not allowed"), `outsider cannot read ${name}`);
 assert((await outsider.query(api.foods.all, {})).length === 0, "outsider sees none of the foods");
 const writes = [
   ["dogs.setGoals", api.dogs.setGoals, { dogId, direction: "gain" }],
   ["dayMarks.set", api.dayMarks.set, { dogId, day: today, on: false }],
-  ["foods.setIngredients", api.foods.setIngredients, { foodId: kibble, ingredients: ["beef"] }],
-  ["foods.remove", api.foods.remove, { foodId: kibble }],
+  ["foods.setIngredients", api.foods.setIngredients, { foodId: kibble, ingredients: ["beef"] }, "Food not found"],
+  ["foods.remove", api.foods.remove, { foodId: kibble }, "Food not found"],
   ["trials.create", api.trials.create, { dogId, ...trialArgs }],
   ["trials.update", api.trials.update, { trialId, ...trialArgs }],
   ["trials.end", api.trials.end, { trialId, status: "stopped", endedOn: today }],
   ["trials.reopen", api.trials.reopen, { trialId }],
   ["trials.addReintro", api.trials.addReintro, { trialId, ingredients: ["beef"], start: today, weeks: 2 }],
+  ["trials.allow", api.trials.allow, { trialId, ingredients: ["beef"] }],
+  ["trials.removeReintro", api.trials.removeReintro, { trialId, id: "x" }],
+  ["trials.removeSlip", api.trials.removeSlip, { trialId, id: "x" }],
   ["trials.addSlip", api.trials.addSlip, { trialId, day: today, text: "x" }],
   ["trials.ignoreSlip", api.trials.ignoreSlip, { trialId, eventId: mealId, ignored: true }],
   ["trials.remove", api.trials.remove, { trialId }],
   ["foodChanges.add", api.foodChanges.add, { dogId, day: today, foodName: "x" }],
-  ["foodChanges.add with a foreign food", api.foodChanges.add, { dogId: otherDog, day: today, foodId: kibble }],
+  ["foodChanges.add with a foreign food", api.foodChanges.add, { dogId: otherDog, day: today, foodId: kibble }, "Food not found"],
   ["foodChanges.update", api.foodChanges.update, { changeId: markerId, day: today, foodName: "x" }],
   ["foodChanges.dismiss", api.foodChanges.dismiss, { dogId, day: today, key: "x" }],
   ["foodChanges.remove", api.foodChanges.remove, { changeId: markerId }],
   ["medications.update", api.medications.update, { medicationId: medId, name: "x", end: null, startedOn: today }],
 ];
-for (const [name, fn, args] of writes) assert(await rejects(outsider.mutation(fn, args)), `outsider cannot use ${name}`);
+for (const [name, fn, args, reason] of writes) assert(await rejects(outsider.mutation(fn, args), reason ?? "Not allowed"), `outsider cannot use ${name}`);
 
 /* ---------- Deleting a dog removes its analysis data ---------- */
 
@@ -294,9 +329,9 @@ await a.mutation(api.dayMarks.set, { dogId: temp, day: today, on: true });
 const tempTrial = await a.mutation(api.trials.create, { dogId: temp, ...trialArgs });
 const tempMarker = await a.mutation(api.foodChanges.add, { dogId: temp, day: today, foodName: "x" });
 await a.mutation(api.dogs.remove, { dogId: temp });
-assert(await rejects(a.mutation(api.trials.end, { trialId: tempTrial, status: "stopped", endedOn: today })), "a deleted dog's trial is gone");
-assert(await rejects(a.mutation(api.foodChanges.remove, { changeId: tempMarker })), "a deleted dog's markers are gone");
-assert(await rejects(a.query(api.dayMarks.list, { dogId: temp, from: today, to: today })), "a deleted dog's marks are gone");
+assert(await rejects(a.mutation(api.trials.end, { trialId: tempTrial, status: "stopped", endedOn: today }), "Trial not found"), "a deleted dog's trial is gone");
+assert(await rejects(a.mutation(api.foodChanges.remove, { changeId: tempMarker }), "Entry not found"), "a deleted dog's markers are gone");
+assert(await rejects(a.query(api.dayMarks.list, { dogId: temp, from: today, to: today }), "Dog not found"), "a deleted dog's marks are gone");
 
 const page = await b.query(api.events.list, { dogId, paginationOpts: { numItems: 20, cursor: null } });
 assert(page.page.length >= 4, `history has ${page.page.length} events`);
