@@ -16,7 +16,7 @@ export function ActivityCard({ data }: { data: DogData }) {
     { label: t("health.poopsPerDay"), value: value(a.poops.avg) },
     { label: t("health.avgScore"), value: value(a.score.avg), sub: a.score.avg === null ? undefined : stoolMeta(Math.round(a.score.avg))?.label },
     { label: t("health.ideal"), value: a.idealShare === null ? "–" : percent(a.idealShare) },
-    { label: t("stool.check"), value: num(a.warnings), sub: a.warnings ? t("health.checkSub") : undefined, warn: a.warnings > 0 },
+    { label: t("stool.check"), value: a.poops.n ? num(a.warnings) : "–", sub: a.warnings ? t("health.checkSub") : undefined, warn: a.warnings > 0 },
   ];
   return (
     <section className="card p-4">

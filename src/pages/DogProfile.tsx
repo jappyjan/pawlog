@@ -77,7 +77,7 @@ export function DogProfile() {
           {[
             goal.direction && t(`goals.${goal.direction}`),
             rangeText(goal),
-            dog.kcalGoalPerDay && t("feeding.goalLine", { kcal: num(dog.kcalGoalPerDay) }),
+            dog.kcalGoalPerDay && t("goals.kcalLine", { kcal: num(dog.kcalGoalPerDay) }),
             t("goals.treatLine", { pct: percent(treatLimit(dog.treatLimitPct)) }),
           ]
             .filter(Boolean)

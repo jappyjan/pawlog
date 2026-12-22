@@ -199,6 +199,7 @@ export const en = {
     q: "How is {{name}} doing?",
     last4: "Last 4 weeks",
     allOk: "Looking fine over the last 4 weeks.",
+    partlyOk: "Nothing to keep an eye on in what is logged; for some things there is too little to say.",
     watch_one: "{{count}} thing is worth keeping an eye on.",
     watch_other: "{{count}} things are worth keeping an eye on.",
     noData: "There is not enough logged yet to say how {{name}} is doing.",

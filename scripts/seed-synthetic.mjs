@@ -22,7 +22,7 @@ async function call(fn, a, options) {
       return await client.mutation(fn, a, options);
     } catch (e) {
       if (attempt < 8 && String(e.message).includes("Token expired")) {
-        await authenticate(api.auth.signInWithUsernamePassword);
+        await refresh();
         continue;
       }
       if (attempt >= 8 || !String(e.message).includes("timed out")) throw e;
@@ -32,14 +32,29 @@ async function call(fn, a, options) {
 }
 const username = `demo-${Math.random().toString(36).slice(2, 7)}`;
 const password = "correct horse battery staple";
-async function authenticate(fn) {
-  const r = await call(fn, { username, password });
+// Access tokens live about a minute; the refresh token gets the next one.
+let refreshToken;
+let authenticatedAt = 0;
+async function authenticate(fn, a) {
+  const r = await call(fn, a);
+  if (!r.tokens) throw new Error(`Sign-in failed: ${JSON.stringify(r)}`);
   client.setAuth(r.tokens.accessToken);
+  refreshToken = r.tokens.refreshToken;
+  authenticatedAt = Date.now();
 }
-await authenticate(api.auth.signUpWithUsernamePassword);
+const refresh = () => {
+  client.clearAuth();
+  return authenticate(api.auth.refreshSession, { refreshToken });
+};
+const keepSignedIn = () => Date.now() - authenticatedAt > 20_000 && refresh();
+await authenticate(api.auth.signUpWithUsernamePassword, { username, password });
+console.log(`Sign in as ${username} / ${password}`);
 await call(api.users.setName, { name: "Demo" });
 await call(api.households.create, { name: "Demo pack" });
-const m = (fn, a) => call(fn, a);
+const m = async (fn, a) => {
+  await keepSignedIn();
+  return call(fn, a);
+};
 
 // The same data every run.
 let state = 7;
@@ -61,13 +76,8 @@ const day = (ago) => {
 const queue = [];
 const later = (fn, a) => queue.push([fn, a]);
 async function flush() {
-  let signedIn = Date.now();
   for (let i = 0; i < queue.length; i += 6) {
-    // Access tokens are short-lived.
-    if (Date.now() - signedIn > 30_000) {
-      await authenticate(api.auth.signInWithUsernamePassword);
-      signedIn = Date.now();
-    }
+    await keepSignedIn();
     await Promise.all(queue.slice(i, i + 6).map(([fn, a]) => call(fn, a, { skipQueue: true })));
   }
   queue.length = 0;
@@ -104,7 +114,7 @@ const plain = await food("Butcher's mix", "raw", undefined, undefined, 300);
 const nori = await m(api.dogs.create, { name: "Nori", breed: "Spaniel mix", sex: "female", neutered: true, birthDate: "2020-05-12", vetName: "Dr. Example", vetPhone: "+1 555 0100", kcalGoalPerDay: 900 });
 const paws = await m(api.behaviours.create, { dogId: nori, name: "Paw licking" });
 const scratching = await m(api.behaviours.create, { dogId: nori, name: "Scratching" });
-const DAYS = 420;
+const DAYS = Number(process.env.SEED_DAYS ?? 420);
 const TRIAL = 70;
 
 const itchMed = await m(api.medications.create, { dogId: nori, name: "Itch relief", dosage: "1 tablet", ...(basic ? {} : { startedOn: day(230) }) });
@@ -166,6 +176,7 @@ for (let ago = DAYS; ago >= 0; ago--) {
 }
 await flush();
 await m(api.medications.setActive, { medicationId: itchMed, active: false });
+await m(api.medications.update, { medicationId: antibiotic, name: "Antibiotic A", dosage: "250 mg", notes: "", end: { endsOn: day(196), endsAt: at(196, 23) } });
 
 // ---- Pixel: a few weeks, full of gaps, no calories ----
 const pixel = await m(api.dogs.create, { name: "Pixel", breed: "Terrier", sex: "male", birthDate: "2023-02-01" });
@@ -180,7 +191,6 @@ for (const [ago, kg] of [[40, 8.1], [15, 8.3], [2, 8.2]]) log(pixel, "weight", a
 await m(api.dogs.create, { name: "Bean" });
 await flush();
 
-await authenticate(api.auth.signInWithUsernamePassword);
 if (!basic) {
   await m(api.households.setTimezone, { timezone: "Europe/Berlin" });
   await m(api.dogs.setGoals, { dogId: nori, direction: "lose", weightMinKg: 18.5, weightMaxKg: 20, kcalPerDay: 900, treatLimitPct: 10 });

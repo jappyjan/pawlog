@@ -37,11 +37,8 @@ export function FeedingCard({ data, onAddMeal }: { data: DogData; onAddMeal: () 
       {intake.treatShare !== null && <p className="text-sm text-muted">{t("feeding.treatShare", { share: percent(intake.treatShare), limit: percent(limit) })}</p>}
       <Chart data={data} />
       <div className="mt-2 space-y-1 text-xs text-muted">
-        <p>
-          {intake.avg !== null
-            ? t(intake.mode === "marked" ? "feeding.basisMarked" : "feeding.basisEstimate", { count: intake.days.length })
-            : t("feeding.noData", { name: dog.name })}
-        </p>
+        {/* Without enough days the answer above already says so; here only the count is left. */}
+        {intake.days.length > 0 && <p>{t(intake.mode === "marked" ? "feeding.basisMarked" : "feeding.basisEstimate", { count: intake.days.length })}</p>}
         {intake.excludedUnknown > 0 && (
           <p>
             {t("feeding.excluded", { count: intake.excludedUnknown })}{" "}

@@ -22,8 +22,8 @@ export function FoodChanges({ data }: { data: DogData }) {
 
   return (
     <section className="card p-4">
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <h2 className="min-w-0 hyphens-auto break-words font-bold">{t("switches.title")}</h2>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-bold">{t("switches.title")}</h2>
         <button type="button" className="btn-soft shrink-0 px-3 py-2 text-sm" onClick={() => setSheet({})}>
           <Plus className="size-4" /> {t("switches.add")}
         </button>

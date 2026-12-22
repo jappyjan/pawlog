@@ -81,7 +81,7 @@ export function SummaryCard({ data }: { data: DogData }) {
   });
 
   const watch = rows.filter((r) => r.status === "watch").length;
-  const answer = watch ? t("summary.watch", { count: watch }) : rows.some((r) => r.status === "ok") ? t("summary.allOk") : t("summary.noData", { name: dog.name });
+  const answer = watch ? t("summary.watch", { count: watch }) : rows.some((r) => r.status === "ok") ? t(rows.some((r) => r.status === "noData") ? "summary.partlyOk" : "summary.allOk") : t("summary.noData", { name: dog.name });
 
   return (
     <QuestionCard question={t("summary.q", { name: dog.name })} sub={t("summary.last4")} answer={<p>{answer}</p>}>

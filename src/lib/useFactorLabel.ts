@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useApp } from "./app";
 import type { DogData } from "./useDogData";
@@ -10,6 +10,8 @@ import { treatLimit } from "./analysis/feeding";
 export function useFactorLabel(data: DogData, ctx: FactorContext) {
   const { dog } = useApp();
   const { t } = useTranslation();
+  // Typed foods that are not on the list keep the spelling they were logged with.
+  const typed = useMemo(() => new Map(data.entries.flatMap((e) => (e.items ?? []).map((i) => [`name:${i.name.trim().toLowerCase()}`, i.name.trim()]))), [data.entries]);
   return useCallback(
     (f: Factor) => {
       switch (f.kind) {
@@ -17,7 +19,7 @@ export function useFactorLabel(data: DogData, ctx: FactorContext) {
           return ingredientLabel(f.id);
         case "food": {
           const food = data.foodIndex.byId.get(f.id);
-          return food?.name ?? (f.id.startsWith("name:") ? f.id.slice(5) : t("factor.unknownFood"));
+          return food?.name ?? typed.get(f.id) ?? t("factor.unknownFood");
         }
         case "medication":
           return data.medications.find((m) => m.id === f.id)?.name ?? t("factor.deletedMed");
@@ -29,6 +31,6 @@ export function useFactorLabel(data: DogData, ctx: FactorContext) {
           return t("factor.looseStool");
       }
     },
-    [data, ctx, dog.treatLimitPct, t],
+    [data, ctx, typed, dog.treatLimitPct, t],
   );
 }

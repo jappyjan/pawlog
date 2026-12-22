@@ -55,7 +55,7 @@ export function vetSummary(dog: Dog, data: DogData, from: Day, to: Day): Section
     intake.avg === null
       ? t("vetSummary.noIntake")
       : t("vetSummary.intake", { kcal: num(intake.avg), count: intake.days.length, basis: t(intake.mode === "marked" ? "vetSummary.marked" : "vetSummary.estimate") }),
-    ...(dog.kcalGoalPerDay ? [t("vetSummary.goal", { what: t("feeding.goalLine", { kcal: num(dog.kcalGoalPerDay) }) })] : []),
+    ...(dog.kcalGoalPerDay ? [t("vetSummary.goal", { what: t("goals.kcalLine", { kcal: num(dog.kcalGoalPerDay) }) })] : []),
     ...(intake.treatShare !== null ? [t("vetSummary.treatShare", { share: percent(intake.treatShare) })] : []),
   ]);
 

@@ -11,8 +11,8 @@ export function VetCard({ onLog }: { onLog: () => void }) {
   const vetVisits = useQuery(api.events.list, { dogId: dog._id, type: "vet", paginationOpts: { numItems: 10, cursor: null } });
   return (
     <section className="card p-4">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="min-w-0 hyphens-auto break-words font-bold">{t("health.vetVisits")}</h2>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-bold">{t("health.vetVisits")}</h2>
         <button type="button" className="btn-soft shrink-0 px-3 py-2 text-sm" onClick={onLog}>
           <Plus className="size-4" /> {t("health.logVisit")}
         </button>

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { Plus } from "lucide-react";
@@ -22,30 +22,28 @@ export function History() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const calendar = params.get("view") === "calendar";
+  const toggle = (
+    <div className="flex gap-2" role="group" aria-label={t("calendar.view")}>
+      {[false, true].map((c) => (
+        <button key={String(c)} type="button" aria-pressed={calendar === c} className={`chip ${calendar === c ? "chip-on" : ""}`} onClick={() => setParams(c ? { view: "calendar" } : {}, { replace: true })}>
+          {t(c ? "calendar.calendar" : "calendar.list")}
+        </button>
+      ))}
+    </div>
+  );
+  if (!calendar) return <List toggle={toggle} />;
   return (
     <div className="space-y-4">
-      <div className="flex gap-2" role="group" aria-label={t("calendar.view")}>
-        {[false, true].map((c) => (
-          <button key={String(c)} type="button" aria-pressed={calendar === c} className={`chip ${calendar === c ? "chip-on" : ""}`} onClick={() => setParams(c ? { view: "calendar" } : {}, { replace: true })}>
-            {t(c ? "calendar.calendar" : "calendar.list")}
-          </button>
-        ))}
-      </div>
-      {calendar ? (
-        <>
-          <h1 className="text-2xl font-extrabold">{t("nav.history")}</h1>
-          <Suspense fallback={<p className="text-muted">{t("common.loading")}</p>}>
-            <Calendar />
-          </Suspense>
-        </>
-      ) : (
-        <List />
-      )}
+      <h1 className="text-2xl font-extrabold">{t("nav.history")}</h1>
+      {toggle}
+      <Suspense fallback={<p className="text-muted">{t("common.loading")}</p>}>
+        <Calendar />
+      </Suspense>
     </div>
   );
 }
 
-function List() {
+function List({ toggle }: { toggle: ReactNode }) {
   const { dog } = useApp();
   const { t } = useTranslation();
   const now = useNow(60_000);
@@ -73,6 +71,7 @@ function List() {
           <Plus className="size-4" /> {t("history.addPast")}
         </button>
       </div>
+      {toggle}
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
         {FILTERS.map((f) => (
           <button key={f ?? "all"} type="button" onClick={() => setType(f)} className={`chip shrink-0 ${type === f ? "chip-on" : ""}`} aria-pressed={type === f}>

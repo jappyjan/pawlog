@@ -201,6 +201,7 @@ export const de: Translation = {
     q: "Wie geht es {{name}}?",
     last4: "Letzte 4 Wochen",
     allOk: "In den letzten 4 Wochen sieht alles gut aus.",
+    partlyOk: "Im Erfassten gibt es nichts zu beachten; für manches ist es noch zu wenig.",
     watch_one: "{{count}} Punkt solltest du im Auge behalten.",
     watch_other: "{{count}} Punkte solltest du im Auge behalten.",
     noData: "Noch ist zu wenig erfasst, um zu sagen, wie es {{name}} geht.",
