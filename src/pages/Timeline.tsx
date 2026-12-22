@@ -50,6 +50,8 @@ function useWidth() {
 type Lane = {
   key: string;
   title: string;
+  /** What the marker shapes mean. */
+  legend?: string;
   height: number;
   /** What the readout says for a bucket. */
   read: (i: number) => string;
@@ -107,7 +109,8 @@ function buildLanes(data: DogData, bins: Bucket[], from: Day, t: TFunction): Lan
     read: (i) => (weight[i].avg === null ? t("timeline.notLogged") : `${num(weight[i].avg!, 1)} kg (${n(weight[i].n)})`),
     draw: (x, w) => {
       const y = (v: number) => 44 - ((v - lo) / (hi - lo)) * 40;
-      const size = bins[0].days.length;
+      // The nominal width: the first and last bucket are cut off at the range.
+      const size = Math.max(...bins.map((b) => b.days.length));
       let last: number | null = null;
       return weight.map((s, i) => {
         if (s.avg === null) return null;
@@ -180,6 +183,7 @@ function buildLanes(data: DogData, bins: Bucket[], from: Day, t: TFunction): Lan
   out.push({
     key: "events",
     title: t("timeline.events"),
+    legend: `■ ${t("change.vet")} · ○ ${t("change.symptom")} · ▲ ${t("change.trialStart")}`,
     height: 22,
     read: (i) =>
       inBucket(i)
@@ -194,7 +198,10 @@ function buildLanes(data: DogData, bins: Bucket[], from: Day, t: TFunction): Lan
         {marks.map((m, k) => {
           const i = bins.findIndex((b) => m.day >= b.from && m.day <= b.to);
           if (i < 0) return null;
-          const cx = x(i) + w / 2;
+          // Different kinds in one bucket sit side by side instead of hiding each other.
+          const kinds = [...new Set(inBucket(i).map((o) => o.kind))];
+          const shift = (kinds.indexOf(m.kind) - (kinds.length - 1) / 2) * 9;
+          const cx = Math.max(5, Math.min(x(bins.length) - 5, x(i) + w / 2 + shift));
           // Shapes, not colours, tell the kinds apart.
           if (m.kind === "vet") return <rect key={k} x={cx - 4} y={4} width={8} height={8} fill="#ef4444" />;
           if (m.kind === "symptom") return <circle key={k} cx={cx} cy={8} r={4} fill="none" stroke="#f59e0b" strokeWidth={2} />;
@@ -218,6 +225,7 @@ function Lanes({ data, days }: { data: DogData; days: number | null }) {
   }, [data, days]);
   const bins = useMemo(() => buckets(from, data.today), [from, data.today]);
   const [picked, setPicked] = useState<number | null>(null);
+  const touch = useRef<{ x: number; y: number } | null>(null);
   const at = Math.min(picked ?? bins.length - 1, bins.length - 1);
 
   const lanes = useMemo(() => buildLanes(data, bins, from, t), [data, bins, from, t]);
@@ -228,12 +236,20 @@ function Lanes({ data, days }: { data: DogData; days: number | null }) {
   const x = (i: number) => i * step;
   const bin = bins[at];
   const scrub = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.type === "pointermove" && !e.buttons && e.pointerType !== "mouse") return;
+    // A finger may be scrolling the page: move only on a tap or a sideways drag.
+    if (e.pointerType === "touch") {
+      const start = touch.current;
+      if (e.type === "pointerdown") return void (touch.current = { x: e.clientX, y: e.clientY });
+      if (!start) return;
+      const dx = Math.abs(e.clientX - start.x);
+      const dy = Math.abs(e.clientY - start.y);
+      if (e.type === "pointerup" ? dx > 8 || dy > 8 : dx <= 8 || dx <= dy) return;
+    } else if (e.type === "pointerup") return;
     const r = e.currentTarget.getBoundingClientRect();
     if (step) setPicked(Math.max(0, Math.min(bins.length - 1, Math.floor((e.clientX - r.left) / step))));
   };
   const key = (e: KeyboardEvent) => {
-    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: bins.length - 1, PageUp: at - 4, PageDown: at + 4 }[e.key];
+    const to = { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, PageDown: at - 4, PageUp: at + 4, Home: 0, End: bins.length - 1 }[e.key];
     if (to === undefined) return;
     e.preventDefault();
     setPicked(Math.max(0, Math.min(bins.length - 1, to)));
@@ -257,12 +273,15 @@ function Lanes({ data, days }: { data: DogData; days: number | null }) {
           style={{ touchAction: "pan-y" }}
           onPointerDown={scrub}
           onPointerMove={scrub}
+          onPointerUp={scrub}
+          onPointerCancel={() => (touch.current = null)}
           onKeyDown={key}
         >
           <div ref={ref} className="space-y-2">
             {lanes.map((lane) => (
               <div key={lane.key}>
                 <p className="break-words text-xs font-semibold text-muted">{lane.title}</p>
+                {lane.legend && <p className="text-[11px] text-muted" aria-hidden>{lane.legend}</p>}
                 <svg width={width} height={lane.height} className="block" role="img" aria-label={t("timeline.laneLabel", { name: lane.title })}>
                   <line x1={0} y1={lane.height - 0.5} x2={width} y2={lane.height - 0.5} stroke="var(--color-line)" />
                   {width > 0 && (

@@ -78,12 +78,12 @@ function Grid({ data, months }: { data: DogData; months: number }) {
     }
   };
 
-  const hint = selected.startsWith("b:") ? t("calendar.behaviourHint") : selected === "stool" ? t("calendar.stoolHint") : selected === "calories" ? t("calendar.caloriesHint") : "";
+  const hint = selected.startsWith("b:") ? t("calendar.behaviourHint") : selected === "stool" ? t("calendar.stoolHint") : selected === "calories" ? t("calendar.caloriesHint") : selected === "walking" ? t("calendar.walkingHint") : "";
   const monday = "2024-01-01";
 
   return (
     <>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" role="group" aria-label={t("calendar.metric")}>
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:flex-wrap" role="group" aria-label={t("calendar.metric")}>
         {options.map((o) => (
           <button key={o.key} type="button" aria-pressed={selected === o.key} className={`chip shrink-0 ${selected === o.key ? "chip-on" : ""}`} onClick={() => setMetric(o.key)}>
             {o.label}

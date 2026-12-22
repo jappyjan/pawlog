@@ -4,14 +4,14 @@ import type { DogData } from "./useDogData";
 import { goalOf, rangeText } from "../components/health/goal";
 import { age } from "./format";
 import { dayFull, dayShort, ingredientList, num, percent, signed } from "./labels";
-import { dayOf, type Day } from "./analysis/dates";
+import { addDays, dayOf, type Day } from "./analysis/dates";
 import { intakeBetween } from "./analysis/feeding";
 import { resolveItem, foodKey } from "./analysis/foods";
 import { metricValue, stat } from "./analysis/metrics";
 import { stoolWarning } from "./analysis/stool";
 import { trialSlips } from "./analysis/trial";
 import { weighDays, weightVerdict } from "./analysis/weight";
-import { BEHAVIOUR_HIGH } from "./analysis/thresholds";
+import { BEHAVIOUR_HIGH, SWITCH_WINDOW } from "./analysis/thresholds";
 
 export type Section = { title: string; lines: string[] };
 
@@ -59,7 +59,7 @@ export function vetSummary(dog: Dog, data: DogData, from: Day, to: Day): Section
     ...(intake.treatShare !== null ? [t("vetSummary.treatShare", { share: percent(intake.treatShare) })] : []),
   ]);
 
-  // Foods, by the number of days they were eaten
+  // Foods: what is fed lately first, so a new food is not cut off, then by days eaten
   const foods = new Map<string, { name: string; ingredients?: string[]; days: Set<Day> }>();
   for (const e of entries) {
     if (e.type !== "meal" || e.appetite === "none") continue;
@@ -71,8 +71,10 @@ export function vetSummary(dog: Dog, data: DogData, from: Day, to: Day): Section
       foods.set(key, row);
     }
   }
+  const lately = addDays(to, -(SWITCH_WINDOW - 1));
+  const recent = (eaten: Set<Day>) => [...eaten].some((d) => d >= lately);
   const foodLines = [...foods.values()]
-    .sort((a, b) => b.days.size - a.days.size)
+    .sort((a, b) => Number(recent(b.days)) - Number(recent(a.days)) || b.days.size - a.days.size)
     .map((f) =>
       t("vetSummary.foodLine", {
         name: f.name,

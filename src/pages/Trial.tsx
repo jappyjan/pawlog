@@ -284,7 +284,7 @@ function Slips({ data, trial }: { data: DogData; trial: StoredTrial }) {
   const { slips, unchecked } = trialSlips(trial, data.entries, data.foodIndex, data.timeZone, data.today);
   return (
     <section className="card p-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="min-w-0 font-bold">{t("trial.slips")}</h2>
         <button type="button" className="btn-soft shrink-0 px-3 py-2 text-sm" onClick={() => setAdding(true)}>
           <Plus className="size-4" /> {t("trial.addSlip")}

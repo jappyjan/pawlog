@@ -3,21 +3,28 @@ import { useTranslation } from "react-i18next";
 import { useApp } from "../lib/app";
 import { useDogData, type DogData } from "../lib/useDogData";
 import { PageHeader } from "../components/PageHeader";
+import { addDays } from "../lib/analysis/dates";
 import { overlapping, windowsAround, type ChangeEvent } from "../lib/analysis/beforeAfter";
 import { compareBehaviour, compareStool, compareWalking, compareWeight, type Comparison, type Span, type StoolComparison } from "../lib/analysis/compare";
 import { intakeBetween } from "../lib/analysis/feeding";
 import { BEFORE_AFTER_DAYS, MIN_DAYS_SIDE } from "../lib/analysis/thresholds";
 import { dayFull, ingredientList, num, percent } from "../lib/labels";
 
+const LISTED_DAYS = 365;
+
 export function ComparePage() {
   const { t } = useTranslation();
   const [older, setOlder] = useState(false);
-  const data = useDogData(older ? { all: true } : { days: 365 });
+  // Outside Compare, which is unmounted while older changes load.
+  const [id, setId] = useState("");
+  const [size, setSize] = useState<number>(28);
+  // Loaded past the listed year, so the oldest change still has its whole "before" window.
+  const data = useDogData(older ? { all: true } : { days: LISTED_DAYS + Math.max(...BEFORE_AFTER_DAYS) });
   return (
     <div className="space-y-4">
       <PageHeader title={t("compare.title")} back="/health" />
       <p className="text-sm text-muted">{t("compare.intro")}</p>
-      {data ? <Compare data={data} older={older} onOlder={() => setOlder(true)} /> : <p className="card p-4 text-sm text-muted" role="status">{t("common.loading")}</p>}
+      {data ? <Compare data={data} older={older} onOlder={() => setOlder(true)} id={id} setId={setId} size={size} setSize={setSize} /> : <p className="card p-4 text-sm text-muted" role="status">{t("common.loading")}</p>}
     </div>
   );
 }
@@ -30,14 +37,15 @@ function useChangeText() {
   };
 }
 
-function Compare({ data, older, onOlder }: { data: DogData; older: boolean; onOlder: () => void }) {
+type Choice = { id: string; setId: (id: string) => void; size: number; setSize: (size: number) => void };
+
+function Compare({ data, older, onOlder, id, setId, size, setSize }: { data: DogData; older: boolean; onOlder: () => void } & Choice) {
   const { dog } = useApp();
   const { t } = useTranslation();
   const changeText = useChangeText();
   // Only changes inside the loaded days can be compared.
-  const changes = data.changes.filter((c) => c.kind !== "medEnd" && c.kind !== "trialEnd" && c.day >= data.from && c.day <= data.today).reverse();
-  const [id, setId] = useState("");
-  const [size, setSize] = useState<number>(28);
+  const first = older ? data.from : addDays(data.today, -(LISTED_DAYS - 1));
+  const changes = data.changes.filter((c) => c.kind !== "medEnd" && c.kind !== "trialEnd" && c.day >= first && c.day <= data.today).reverse();
   const chosen = changes.find((c) => c.id === id) ?? changes[0];
   const olderButton = !older && (
     <button type="button" className="text-sm font-semibold text-brand" onClick={onOlder}>

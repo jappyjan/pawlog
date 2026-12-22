@@ -4,6 +4,7 @@ import type { Days } from "./days";
 import { feedingDay } from "./feeding";
 import { metricValue, stat, type DailyMetric, type Stat } from "./metrics";
 import type { SwitchView } from "./switches";
+import { SWITCH_WINDOW } from "./thresholds";
 
 /** One metric per bucket: the mean over logged days; nothing logged stays null. */
 export const bucketStats = (days: Days, buckets: Bucket[], metric: DailyMetric): Stat[] =>
@@ -20,29 +21,34 @@ export function bucketCalories(days: Days, buckets: Bucket[], today: Day): (Stat
 export type Period = { name: string; from: Day; to: Day; approximate?: boolean };
 
 /**
- * The main food over time, from the switches (manual and detected), including those from
- * before `from`. Before the first switch the previous food is shown if it is known; without
- * any switch, what a dismissed detection says was eaten before, else the usual food.
+ * The main food over time. Changes inside the range (markers and detected switches) start
+ * their own period. What was eaten before the first of them is what that change replaced,
+ * else what the meals show. A change from before the range only counts where there are no
+ * meals to say otherwise: the switches that came after it may not be loaded.
  */
 export function foodPeriods(switches: SwitchView[], mainDays: { day: Day; foods: Map<string, string> }[], from: Day, today: Day): Period[] {
-  const changes = switches.filter((s) => !(s.source === "detected" && s.dismissedId) && s.day <= today).sort((a, b) => a.day.localeCompare(b.day));
-  const first = mainDays.find((d) => d.day >= from)?.day;
-  if (!changes.length) {
-    if (!first) return [];
-    const uses = new Map<string, number>();
-    for (const d of mainDays) for (const name of d.foods.values()) uses.set(name, (uses.get(name) ?? 0) + 1);
-    // A rejected detection is no change: what was eaten before it went on.
-    const rejected = [...switches].sort((a, b) => a.day.localeCompare(b.day)).find((s) => s.source === "detected" && s.dismissedId && s.previous);
-    const usual = rejected?.previous ?? [...uses].sort((a, b) => b[1] - a[1])[0][0];
-    return [{ name: usual, from: first, to: today }];
-  }
+  const sorted = [...switches].sort((a, b) => a.day.localeCompare(b.day));
+  const changes = sorted.filter((s) => !(s.source === "detected" && s.dismissedId) && s.day <= today);
+  const inRange = changes.filter((s) => s.day >= from);
+  const next = inRange[0];
+  const openingEnd = next ? addDays(next.day, -1) : today;
+  const opening = mainDays.filter((d) => d.day >= from && d.day <= openingEnd);
   const out: Period[] = [];
-  const before = changes[0].previous;
-  if (before && first && first < changes[0].day) out.push({ name: before, from: first, to: addDays(changes[0].day, -1) });
-  changes.forEach((s, i) => {
-    const next = changes[i + 1]?.day;
-    const to = next ? addDays(next, -1) : today;
+  if (opening.length) {
+    // A rejected detection is no change: what was eaten before it went on.
+    const rejected = sorted.find((s) => s.source === "detected" && s.dismissedId && s.previous && s.day >= from && s.day <= openingEnd);
+    const uses = new Map<string, number>();
+    for (const d of opening.slice(0, SWITCH_WINDOW)) for (const name of d.foods.values()) uses.set(name, (uses.get(name) ?? 0) + 1);
+    const name = next?.previous ?? rejected?.previous ?? [...uses].sort((a, b) => b[1] - a[1])[0][0];
+    out.push({ name, from: opening[0].day, to: openingEnd });
+  } else {
+    const earlier = changes.filter((s) => s.day < from).at(-1);
+    if (earlier && openingEnd >= from) out.push({ name: earlier.foodName, from, to: openingEnd });
+  }
+  inRange.forEach((s, i) => {
+    const after = inRange[i + 1]?.day;
+    const to = after ? addDays(after, -1) : today;
     if (to >= s.day) out.push({ name: s.foodName, from: s.day, to, approximate: s.approximate });
   });
-  return out.filter((p) => p.to >= from).map((p) => (p.from < from ? { ...p, from } : p));
+  return out;
 }

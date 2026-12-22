@@ -38,7 +38,7 @@ export function FeedingCard({ data, onAddMeal }: { data: DogData; onAddMeal: () 
       <Chart data={data} />
       <div className="mt-2 space-y-1 text-xs text-muted">
         {/* Without enough days the answer above already says so; here only the count is left. */}
-        {intake.days.length > 0 && <p>{t(intake.mode === "marked" ? "feeding.basisMarked" : "feeding.basisEstimate", { count: intake.days.length })}</p>}
+        {intake.days.length > 0 && <p>{t(intake.avg === null ? "feeding.basisFew" : intake.mode === "marked" ? "feeding.basisMarked" : "feeding.basisEstimate", { count: intake.days.length })}</p>}
         {intake.excludedUnknown > 0 && (
           <p>
             {t("feeding.excluded", { count: intake.excludedUnknown })}{" "}
@@ -129,13 +129,13 @@ function Chart({ data }: { data: DogData }) {
 
   return (
     <>
-      <div className="mt-3 h-40" role="img" aria-label={t("feeding.chart")}>
+      <div className="mt-3 h-40" role="group" aria-label={t("feeding.chart")}>
         <ResponsiveContainer>
-          <BarChart data={rows} margin={{ top: 8, right: 0, bottom: 0, left: -16 }} barCategoryGap={3}>
+          <BarChart aria-label={t("feeding.chart")} data={rows} margin={{ top: 8, right: 0, bottom: 0, left: -16 }} barCategoryGap={3}>
             <CartesianGrid vertical={false} stroke="var(--color-line)" />
             <XAxis dataKey="week" tickFormatter={(w: string) => dayShort(w)} interval="preserveStartEnd" minTickGap={16} {...axis} />
             <YAxis allowDecimals={false} domain={[0, (max: number) => Math.ceil(Math.max(max, goal ?? 0) / 100) * 100]} {...axis} />
-            <Tooltip {...tooltipStyle} labelFormatter={(w) => t("feeding.weekOf", { date: dayShort(String(w)) })} formatter={(v, name) => [`${num(Number(v))} kcal`, name]} />
+            <Tooltip {...tooltipStyle} itemStyle={{ color: "var(--color-ink)" }} labelFormatter={(w) => t("feeding.weekOf", { date: dayShort(String(w)) })} formatter={(v, name) => [`${num(Number(v))} kcal`, name]} />
             {goal ? <ReferenceLine y={goal} stroke="var(--color-ink)" strokeDasharray="5 4" /> : null}
             <Bar name={t("feeding.meals")} dataKey="meals" stackId="kcal" fill="#f97316" isAnimationActive={false}>
               {rows.map((r) => (

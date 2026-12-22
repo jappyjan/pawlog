@@ -27,16 +27,17 @@ export function TrialChart({ data, trial, metric }: { data: DogData; trial: Tria
   return (
     <figure className="mt-3">
       <figcaption className="text-sm font-semibold text-muted">{t("trial.chart", { name })}</figcaption>
-      <div className="h-32" role="img" aria-label={`${t("trial.chart", { name })}. ${rows.map((r) => `${dayShort(r.from)}: ${r.avg === null ? "–" : num(r.avg, 1)}`).join(", ")}`}>
+      <div className="h-32" role="group" aria-label={`${t("trial.chart", { name })}. ${rows.map((r) => `${dayShort(r.from)}: ${r.avg === null ? "–" : num(r.avg, 1)}`).join(", ")}`}>
         <ResponsiveContainer>
-          <BarChart data={rows} margin={{ top: 8, right: 0, bottom: 0, left: -32 }} barCategoryGap={2}>
+          <BarChart aria-label={t("trial.chart", { name })} data={rows} margin={{ top: 8, right: 0, bottom: 0, left: -32 }} barCategoryGap={2}>
             <CartesianGrid vertical={false} stroke="var(--color-line)" />
             <XAxis dataKey="from" tickFormatter={dayShort} minTickGap={24} {...axis} />
             <YAxis domain={domain} allowDecimals={false} allowDataOverflow {...axis} />
             <Tooltip {...tooltipStyle} labelFormatter={(d) => dayShort(String(d))} formatter={(v, _n, p) => [`${num(Number(v), 1)} · ${t("patterns.days", { count: p.payload.n })}`, dog.name]} />
             <Bar dataKey="avg" radius={[4, 4, 0, 0]} isAnimationActive={false}>
               {rows.map((r) => (
-                <Cell key={r.from} fill={r.during ? "var(--color-brand)" : "#a8a29e"} />
+                // Outlined against filled, so before and during differ without colour.
+                <Cell key={r.from} fill={r.during ? "var(--color-brand)" : "var(--color-card)"} stroke={r.during ? undefined : "var(--color-muted)"} strokeWidth={1.5} />
               ))}
             </Bar>
           </BarChart>

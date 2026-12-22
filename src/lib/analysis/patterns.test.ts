@@ -75,6 +75,15 @@ describe("patterns", () => {
     expect(row.unmarked).toBeGreaterThan(0);
   });
 
+  test("only ingredients and foods are called eaten almost every day", () => {
+    const days = build({ entries: calendar(60).map((d) => entry("walk", d, { durationMin: 90 })), behaviours: calendar(60).map((d) => note(d, 1)) });
+    const factor = { kind: "longWalk", id: "longWalk" } as const;
+    const row = judge([measure(factor, { kind: "behaviour", id: "lick" }, WINDOWS.nextDay, { ...ctx(days), longWalk: 10 }, calendar(60))]).rows[0];
+    expect(row.with.n).toBeGreaterThanOrEqual(15);
+    expect(row.without.n).toBe(0);
+    expect(row.everyDay).toBe(false);
+  });
+
   test("exposure: one occurrence is enough; absence needs enough known days", () => {
     const none = Array<boolean | null>(14).fill(false);
     const at = (a: (boolean | null)[], w = WINDOWS.twoWeeks) => exposure([...a, null], a.length, w);

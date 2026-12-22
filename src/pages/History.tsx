@@ -20,6 +20,7 @@ const FILTERS: (EventType | undefined)[] = [undefined, "walk", "pee", "poop", "m
 
 export function History() {
   const { t } = useTranslation();
+  const { dog } = useApp();
   const [params, setParams] = useSearchParams();
   const calendar = params.get("view") === "calendar";
   const toggle = (
@@ -37,7 +38,7 @@ export function History() {
       <h1 className="text-2xl font-extrabold">{t("nav.history")}</h1>
       {toggle}
       <Suspense fallback={<p className="text-muted">{t("common.loading")}</p>}>
-        <Calendar />
+        <Calendar key={dog._id} />
       </Suspense>
     </div>
   );

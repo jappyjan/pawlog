@@ -16,7 +16,7 @@ export function TrialSteps({ trial, today }: { trial: Trial; today: Day }) {
   ];
   return (
     <div className="mt-2">
-      <ol className="grid grid-cols-3 gap-1.5">
+      <ol className="grid grid-cols-[1fr_1fr_1.4fr] gap-1.5">
         {steps.map((s) => (
           <li key={s.label} aria-current={s.now ? "step" : undefined}>
             <span className="block h-1.5 overflow-hidden rounded-full bg-line" aria-hidden>

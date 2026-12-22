@@ -21,7 +21,7 @@ export function VetCard({ onLog }: { onLog: () => void }) {
       <ul className="space-y-3">
         {vetVisits?.page.map((v) => (
           <li key={v._id} className="rounded-xl bg-bg p-3">
-            <p className="text-sm font-bold">{fmt(v.at, "d MMM yyyy")}</p>
+            <p className="text-sm font-bold">{fmt(v.at, t("fmt.dayFull"))}</p>
             {v.notes && <p className="whitespace-pre-wrap break-words text-sm">{v.notes}</p>}
           </li>
         ))}

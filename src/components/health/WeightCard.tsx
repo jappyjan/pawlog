@@ -101,19 +101,24 @@ function Chart({ data, v }: { data: DogData; v: WeightVerdict }) {
   }
   const values = rows.flatMap((r) => [r.kg, r.projected]).filter((n): n is number => typeof n === "number");
   const bounds = [...values, dog.goalWeightMinKg, dog.goalWeightMaxKg].filter((n): n is number => n !== undefined);
-  const domain: [number, number] = [Math.floor(Math.min(...bounds) - 0.5), Math.ceil(Math.max(...bounds) + 0.5)];
+  // Evenly spaced ticks that end on the domain.
+  const low = Math.floor(Math.min(...bounds) - 0.5);
+  const high = Math.ceil(Math.max(...bounds) + 0.5);
+  const step = Math.max(1, Math.ceil((high - low) / 4));
+  const ticks = Array.from({ length: Math.ceil((high - low) / step) + 1 }, (_, i) => low + i * step);
+  const domain: [number, number] = [low, ticks.at(-1)!];
   const hasRange = dog.goalWeightMinKg !== undefined || dog.goalWeightMaxKg !== undefined;
   const label = (n: number) => dayShort(addDays(first, n));
 
   return (
     <>
-      <div className="mt-3 h-48" role="img" aria-label={t("weightCard.chart", { from: num(weighins[0].kg, 1), to: num(weighins.at(-1)!.kg, 1) })}>
+      <div className="mt-3 h-48" role="group" aria-label={t("weightCard.chart", { from: num(weighins[0].kg, 1), to: num(weighins.at(-1)!.kg, 1) })}>
         <ResponsiveContainer>
-          <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
+          <LineChart aria-label={t("weightCard.chart", { from: num(weighins[0].kg, 1), to: num(weighins.at(-1)!.kg, 1) })} data={rows} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
             <CartesianGrid vertical={false} stroke="var(--color-line)" />
             {hasRange && <ReferenceArea y1={dog.goalWeightMinKg ?? domain[0]} y2={dog.goalWeightMaxKg ?? domain[1]} fill="#10b981" fillOpacity={0.15} />}
             <XAxis dataKey="x" type="number" domain={["dataMin", "dataMax"]} tickFormatter={label} tickCount={4} {...axis} />
-            <YAxis domain={domain} allowDecimals={false} tickFormatter={(n) => num(Number(n))} {...axis} />
+            <YAxis domain={domain} ticks={ticks} allowDecimals={false} tickFormatter={(n) => num(Number(n))} {...axis} />
             <Tooltip {...tooltipStyle} labelFormatter={(n) => label(Number(n))} formatter={(n, name) => [`${num(Number(n), 1)} kg`, name]} />
             <Line name={t("weightCard.measured")} dataKey="kg" stroke="var(--color-brand)" strokeWidth={2} dot={{ r: 3, fill: "var(--color-brand)", stroke: "var(--color-card)" }} isAnimationActive={false} />
             <Line name={t("weightCard.projection")} dataKey="projected" stroke="var(--color-brand)" strokeWidth={2} strokeDasharray="5 5" dot={false} connectNulls isAnimationActive={false} />

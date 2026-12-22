@@ -220,7 +220,7 @@ export function measure(factor: Factor, outcome: Outcome, window: ExposureWindow
     unmarked,
     p: enough ? shiftTest({ value, loose, exposed }, window, outcome.kind === "stool") : null,
     meaningful,
-    everyDay: factor.kind !== "medication" && b.n < MIN_PATTERN_DAYS && a.n >= MIN_PATTERN_DAYS,
+    everyDay: (factor.kind === "ingredient" || factor.kind === "food") && b.n < MIN_PATTERN_DAYS && a.n >= MIN_PATTERN_DAYS,
   };
 }
 

@@ -62,12 +62,26 @@ describe("food switches", () => {
     expect(knownSwitches(entries.filter((e) => e.at >= at(ago(30))), index, TZ, TODAY, [], [])).toEqual([]);
   });
 
-  test("the food lane follows markers from before the range and ignores a rejected change", () => {
+  test("the food lane ignores a rejected change", () => {
     const main = mainFoodDays([...fed(60, 41, () => ["A"]), ...fed(40, 0, () => ["B"])], index, TZ, TODAY);
-    const marker = { id: "m", day: ago(90), foodName: "Marked" };
-    expect(foodPeriods(mergeSwitches([], [marker], []), main, ago(50), TODAY)).toEqual([{ name: "Marked", from: ago(50), to: TODAY, approximate: false }]);
     const rejected = mergeSwitches(detectSwitches(main), [], [{ id: "x", day: ago(40), key: "B" }]);
     expect(foodPeriods(rejected, main, ago(50), TODAY)).toEqual([{ name: "A", from: ago(50), to: TODAY }]);
+  });
+
+  test("a marker from before the range does not override what the meals show", () => {
+    const main = mainFoodDays(fed(60, 0, () => ["A"]), index, TZ, TODAY);
+    const old = mergeSwitches([], [{ id: "m", day: ago(300), foodName: "Marked" }], []);
+    expect(foodPeriods(old, main, ago(50), TODAY)).toEqual([{ name: "A", from: ago(50), to: TODAY }]);
+    expect(foodPeriods(old, [], ago(50), TODAY)).toEqual([{ name: "Marked", from: ago(50), to: TODAY }]);
+  });
+
+  test("a marker without a previous food keeps what was eaten before it", () => {
+    const main = mainFoodDays(fed(60, 0, () => ["A"]), index, TZ, TODAY);
+    const marker = mergeSwitches([], [{ id: "m", day: ago(20), foodName: "Marked" }], []);
+    expect(foodPeriods(marker, main, ago(50), TODAY)).toEqual([
+      { name: "A", from: ago(50), to: ago(21) },
+      { name: "Marked", from: ago(20), to: TODAY, approximate: false },
+    ]);
   });
 
   test("treats and supplements are not main foods", () => {

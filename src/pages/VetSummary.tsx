@@ -7,6 +7,7 @@ import { PageHeader } from "../components/PageHeader";
 import { useToast } from "../components/Toast";
 import { addDays, type Day } from "../lib/analysis/dates";
 import { basics, vetSummary } from "../lib/vetSummary";
+import { TREND_DAYS } from "../lib/analysis/thresholds";
 import { dayFull } from "../lib/labels";
 import { errorMessage } from "../lib/format";
 
@@ -20,8 +21,10 @@ export function VetSummaryPage() {
   const [custom, setCustom] = useState({ from: addDays(today, -27), to: today });
   const to = period === "custom" && custom.to && custom.to < today ? custom.to : today;
   const from = period === "custom" ? (custom.from && custom.from <= to ? custom.from : to) : addDays(today, -(PERIODS[period] - 1));
-  // The weight trend needs the weeks before a short period too.
-  const load = from < addDays(today, -181) ? from : addDays(today, -181);
+  // The weight trend needs the weeks before the period's end too.
+  const trend = addDays(to, -TREND_DAYS);
+  const recent = addDays(today, -181);
+  const load = [from, trend, recent].sort()[0];
   const data = useDogData({ from: load });
 
   return (
