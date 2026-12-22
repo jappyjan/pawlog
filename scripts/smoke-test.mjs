@@ -8,11 +8,31 @@ const api = anyApi;
 const rnd = Math.random().toString(36).slice(2, 7);
 const assert = (c, msg) => { if (!c) throw new Error("FAIL: " + msg); console.log("✓", msg); };
 
+/** Access tokens live about a minute, less than the test takes on a busy machine. */
+function keepSignedIn(c, refreshToken) {
+  let since = Date.now();
+  const mutation = c.mutation.bind(c);
+  for (const kind of ["query", "mutation", "action"]) {
+    const call = c[kind].bind(c);
+    c[kind] = async (...args) => {
+      if (Date.now() - since > 20_000) {
+        since = Date.now();
+        c.clearAuth();
+        const { tokens } = await mutation(api.auth.refreshSession, { refreshToken });
+        refreshToken = tokens.refreshToken;
+        c.setAuth(tokens.accessToken);
+      }
+      return call(...args);
+    };
+  }
+}
+
 async function user(name) {
   const c = new ConvexHttpClient(url);
   const r = await c.mutation(api.auth.signUpWithUsernamePassword, { username: `${name}-${rnd}`, password: "correct horse battery staple" });
   assert(r.status === "complete", `${name} signed up`);
   c.setAuth(r.tokens.accessToken);
+  keepSignedIn(c, r.tokens.refreshToken);
   await c.mutation(api.users.setName, { name });
   return c;
 }
