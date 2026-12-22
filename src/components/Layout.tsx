@@ -1,6 +1,6 @@
 import { NavLink, Outlet, Link, useLocation, useNavigationType } from "react-router";
 import { Bell, CalendarClock, FileText, HeartPulse, House, ListOrdered, Settings, ChevronDown, WifiOff } from "lucide-react";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { useApp } from "../lib/app";
@@ -35,10 +35,13 @@ function useOnline() {
 function useScrollToTop() {
   const { pathname } = useLocation();
   const type = useNavigationType();
+  // Only a new page scrolls, not a new query on the same one.
+  const last = useRef(pathname);
   useLayoutEffect(() => {
+    if (last.current === pathname) return;
+    last.current = pathname;
     if (type !== "POP") window.scrollTo(0, 0);
-    // Only a new page scrolls, not a new query on the same one.
-  }, [pathname]);
+  }, [pathname, type]);
 }
 
 export function Layout() {
