@@ -1,0 +1,181 @@
+import { describe, expect, test } from "vitest";
+import { overlapping, windowsAround, type ChangeEvent } from "./beforeAfter";
+import { addDays, dayRange } from "./dates";
+import { indexFoods } from "./foods";
+import { medicationDays, medicationPeriods, type MedInfo } from "./meds";
+import { detectSwitches, mainFoodDays, mergeSwitches } from "./switches";
+import { ago, at, entry, food, item, meal, TODAY, TZ } from "./testkit";
+import { checkItems, latestSpan, reintroSpans, substituteSpans, trialSlips, trialStep, type Trial } from "./trial";
+import type { Entry } from "./types";
+
+const foods = [
+  food("A"),
+  food("B"),
+  food("C"),
+  food("snack", { kind: "treat" }),
+  food("roo", { ingredients: ["kangaroo", "potato"] }),
+  food("beefy", { ingredients: ["beef", "rice"] }),
+  food("horse", { ingredients: ["horse"] }),
+  food("plain", { ingredients: [] }),
+  food("untagged"),
+];
+const index = indexFoods(foods);
+const switchesFor = (entries: Entry[]) => detectSwitches(mainFoodDays(entries, index, TZ, TODAY));
+/** One meal a day, each day fed with the foods `pick` returns. */
+const fed = (from: number, to: number, pick: (i: number) => string[]) =>
+  dayRange(ago(from), ago(to)).map((d, i) => meal(d, pick(i).map((f) => item(f))));
+
+describe("food switches", () => {
+  test("a clean switch is one switch", () => {
+    const s = switchesFor([...fed(60, 31, () => ["A"]), ...fed(30, 0, () => ["B"])]);
+    expect(s).toHaveLength(1);
+    expect(s[0]).toMatchObject({ day: ago(30), approximate: false, to: [{ key: "B" }], from: [{ key: "A" }] });
+  });
+
+  test("a gradual transition of 7 to 10 days is one switch", () => {
+    for (const length of [7, 10]) {
+      const s = switchesFor([...fed(60, 40, () => ["A"]), ...fed(39, 40 - length, () => ["A", "B"]), ...fed(39 - length, 0, () => ["B"])]);
+      expect(s).toHaveLength(1);
+      expect(s[0]).toMatchObject({ day: ago(39), from: [{ key: "A" }], to: [{ key: "B" }] });
+    }
+  });
+
+  test("a single substitute day is none", () => {
+    expect(switchesFor([...fed(60, 31, () => ["A"]), ...fed(30, 30, () => ["B"]), ...fed(29, 0, () => ["A"])])).toHaveLength(0);
+  });
+
+  test("a daily rotation is none", () => {
+    expect(switchesFor(fed(60, 0, (i) => [i % 2 ? "B" : "A"]))).toHaveLength(0);
+  });
+
+  test("a switch hidden by a logging gap is one switch with an approximate date", () => {
+    const s = switchesFor([...fed(60, 40, () => ["A"]), ...fed(20, 0, () => ["B"])]);
+    expect(s).toEqual([expect.objectContaining({ day: ago(20), approximate: true })]);
+  });
+
+  test("treats and supplements are not main foods", () => {
+    expect(switchesFor([...fed(60, 31, () => ["A"]), ...fed(30, 0, () => ["A", "snack"])])).toHaveLength(0);
+  });
+
+  test("a marker within a week replaces the detection; dismissed ones can be restored", () => {
+    const detected = switchesFor([...fed(60, 31, () => ["A"]), ...fed(30, 0, () => ["B"])]);
+    const marker = { id: "m", day: ago(25), foodName: "B" };
+    expect(mergeSwitches(detected, [marker], [])).toEqual([expect.objectContaining({ source: "manual", day: ago(25) })]);
+    expect(mergeSwitches(detected, [{ ...marker, day: ago(10) }], [])).toHaveLength(2);
+    expect(mergeSwitches(detected, [], [{ id: "x", day: ago(30), key: "B" }])[0]).toMatchObject({ source: "detected", dismissedId: "x" });
+  });
+});
+
+const trial: Trial = {
+  mode: "only",
+  ingredients: ["kangaroo", "potato"],
+  start: ago(30),
+  weeks: 8,
+  status: "active",
+  reintros: [],
+  manualSlips: [],
+  ignoredSlips: [],
+};
+
+describe("food trials", () => {
+  test("an allowed-only trial with a past start shows the right week and finds earlier slips", () => {
+    expect(trialStep(trial, TODAY)).toEqual({ step: "trial", week: 5, weeks: 8 });
+    const entries = [
+      meal(ago(31), [item("beefy")]), // before the start
+      meal(ago(29), [item("beefy")]),
+      meal(ago(10), [item("roo"), item("plain")]),
+      meal(ago(5), [item("untagged")]),
+      meal(ago(4), [{ name: "something" }]),
+      meal(ago(3), [item("beefy")], { appetite: "none" }),
+      entry("meal", ago(2)),
+    ];
+    const { slips, unchecked } = trialSlips(trial, entries, index, TZ, TODAY);
+    expect(slips).toEqual([expect.objectContaining({ source: "meal", day: ago(29), foods: ["beefy"], ingredients: ["beef", "rice"], ignored: false })]);
+    expect(unchecked.map((u) => u.day)).toEqual([ago(2), ago(4), ago(5)]);
+  });
+
+  test("past the planned length the week keeps counting; manual and removed slips", () => {
+    expect(trialStep({ ...trial, start: ago(70) }, TODAY)).toMatchObject({ week: 11, weeks: 8 });
+    const e = meal(ago(2), [item("beefy")]);
+    const { slips } = trialSlips({ ...trial, ignoredSlips: [e.id], manualSlips: [{ id: "s", day: ago(1), text: "found a bone" }] }, [e], index, TZ, TODAY);
+    expect(slips).toEqual([expect.objectContaining({ source: "manual" }), expect.objectContaining({ source: "meal", ignored: true })]);
+  });
+
+  test("avoid mode flags only the avoided ingredients", () => {
+    const avoid: Trial = { ...trial, mode: "avoid", ingredients: ["beef"] };
+    expect(checkItems(avoid, [item("horse"), item("beefy"), item("untagged")], index, TODAY)).toEqual({
+      breaks: [{ name: "beefy", ingredients: ["beef"] }],
+      unknown: ["untagged"],
+    });
+  });
+
+  test("reintroduced ingredients are no slip during that step only", () => {
+    const t: Trial = {
+      ...trial,
+      start: ago(70),
+      reintros: [
+        { id: "1", ingredients: ["horse"], start: ago(14), weeks: 1 },
+        { id: "2", ingredients: ["beef", "rice"], start: ago(7), weeks: 2 },
+      ],
+    };
+    expect(checkItems(t, [item("horse")], index, ago(20)).breaks).toHaveLength(1);
+    expect(checkItems(t, [item("horse")], index, ago(10)).breaks).toHaveLength(0);
+    expect(checkItems(t, [item("horse")], index, ago(3)).breaks).toHaveLength(1);
+    expect(checkItems(t, [item("beefy")], index, ago(3)).breaks).toHaveLength(0);
+    expect(trialStep(t, TODAY)).toMatchObject({ step: "reintro", week: 2, reintro: { id: "2" } });
+    expect(reintroSpans(t, t.reintros[0], TODAY)).toEqual({ before: { from: ago(28), to: ago(15) }, after: { from: ago(14), to: ago(8) } });
+  });
+
+  test("a finished trial stops counting at its end", () => {
+    const t: Trial = { ...trial, status: "stopped", endedOn: ago(20) };
+    expect(trialSlips(t, [meal(ago(5), [item("beefy")])], index, TZ, TODAY).slips).toHaveLength(0);
+    expect(trialStep(t, TODAY)).toMatchObject({ week: 2 });
+  });
+
+  test("without a baseline, the first two weeks against the latest two once they differ", () => {
+    expect(substituteSpans({ ...trial, start: ago(26) }, TODAY)).toBeNull();
+    expect(substituteSpans(trial, TODAY)).toEqual({ before: { from: ago(30), to: ago(17) }, after: { from: ago(13), to: TODAY } });
+    expect(latestSpan(trial, TODAY)).toEqual({ from: ago(27), to: TODAY });
+  });
+});
+
+describe("before and after", () => {
+  test("equal windows, the change day after; both shortened while running", () => {
+    expect(windowsAround(ago(40), 28, TODAY)).toEqual({ before: { from: ago(68), to: ago(41) }, after: { from: ago(40), to: ago(13) }, days: 28, shortened: false });
+    const short = windowsAround(ago(9), 28, TODAY);
+    expect(short).toMatchObject({ days: 10, shortened: true, before: { from: ago(19), to: ago(10) }, after: { from: ago(9), to: TODAY } });
+  });
+
+  test("other changes in the window are named", () => {
+    const c = (id: string, day: string): ChangeEvent => ({ id, kind: "vet", day, name: id });
+    const chosen = c("x", ago(30));
+    const w = windowsAround(chosen.day, 14, TODAY);
+    expect(overlapping([chosen, c("in", ago(40)), c("late", ago(17)), c("out", ago(3))], chosen, w.before, w.after).map((e) => e.id)).toEqual(["in", "late"]);
+  });
+});
+
+describe("medication periods", () => {
+  const med: MedInfo = { id: "m", name: "Tablet", active: true, createdAt: at(ago(20)) };
+  const periods = (m: MedInfo, entries: Entry[] = []) => medicationPeriods([m], entries, TZ, TODAY);
+
+  test("start date, else first dose, else creation (approximate)", () => {
+    expect(periods({ ...med, startedOn: ago(30) })[0]).toMatchObject({ from: ago(30), to: TODAY, approximate: false, ongoing: true });
+    expect(periods(med, [entry("medication", ago(25), { medicationId: "m" })])[0]).toMatchObject({ from: ago(25), approximate: false });
+    expect(periods(med)[0]).toMatchObject({ from: ago(20), approximate: true });
+    expect(periods({ ...med, endsOn: ago(10) })[0]).toMatchObject({ to: ago(10), ongoing: false });
+  });
+
+  test("a pause ends the bar; resuming starts a new one", () => {
+    const paused = { ...med, startedOn: ago(30), pauses: [{ from: at(ago(20)), to: at(ago(10)) }] };
+    expect(periods(paused).map((p) => [p.from, p.to])).toEqual([[ago(30), ago(20)], [ago(10), TODAY]]);
+    expect(periods({ ...med, active: false, pauses: [{ from: at(ago(5)) }] })).toEqual([expect.objectContaining({ to: ago(5), ongoing: false })]);
+  });
+
+  test("doses of a deleted medication stay", () => {
+    const entries = [entry("medication", ago(9), { medicationId: "gone" }), entry("medication", ago(3), { medicationId: "gone" })];
+    const p = medicationPeriods([], entries, TZ, TODAY);
+    expect(p).toEqual([expect.objectContaining({ deleted: true, from: ago(9), to: ago(3) })]);
+    expect(medicationDays(p, entries, TZ, TODAY).get("gone")).toEqual(new Set([ago(9), ago(3)]));
+    expect(medicationDays(periods({ ...med, startedOn: ago(2) }), [], TZ, TODAY).get("m")).toEqual(new Set([ago(2), addDays(ago(2), 1), TODAY]));
+  });
+});

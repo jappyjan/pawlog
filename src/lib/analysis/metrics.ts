@@ -1,0 +1,33 @@
+import type { DayData } from "./days";
+
+export type DailyMetric = { kind: "behaviour"; id: string } | { kind: "stool" } | { kind: "walking" } | { kind: "weight" };
+export type Metric = DailyMetric | { kind: "calories" };
+
+export const metricKey = (m: Metric) => (m.kind === "behaviour" ? `b:${m.id}` : m.kind);
+
+/**
+ * The value of a metric on one day, or null when the day does not tell (unknown is never
+ * zero). Calories have their own rules, see `feedingDay`.
+ */
+export function metricValue(d: DayData | undefined, m: DailyMetric): number | null {
+  if (!d) return null;
+  switch (m.kind) {
+    case "behaviour":
+      return d.behaviour.get(m.id) ?? null;
+    case "stool":
+      return d.stool ? d.stool.sum / d.stool.n : null;
+    case "walking":
+      return d.walk ? d.walk.minutes : null;
+    case "weight":
+      return d.weight ? d.weight.sum / d.weight.n : null;
+  }
+}
+
+export const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+export type Stat = { avg: number | null; n: number };
+
+export function stat(xs: (number | null | undefined)[]): Stat {
+  const known = xs.filter((x): x is number => typeof x === "number");
+  return { avg: mean(known), n: known.length };
+}

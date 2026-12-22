@@ -1,0 +1,83 @@
+/** Every tunable number of the long-term analysis, in one place. */
+
+/** Days in the summary window ("last 4 weeks"). */
+export const SUMMARY_DAYS = 28;
+/** Logged days needed for an average on the summary. */
+export const MIN_DAYS_AVERAGE = 5;
+/** Logged days needed per side of a comparison. */
+export const MIN_DAYS_SIDE = 7;
+/** Weigh-in days needed per side of a weight comparison. */
+export const MIN_WEIGHINS_SIDE = 2;
+
+/** Meaningful change of the average daily worst behaviour severity (0–3). */
+export const BEHAVIOUR_CHANGE = 0.3;
+/** A behaviour averaging this much or more is worth watching even when unchanged. */
+export const BEHAVIOUR_HIGH = 1.5;
+/** Meaningful change of the average stool score (1–7). */
+export const STOOL_SCORE_CHANGE = 0.5;
+/** Meaningful change of the share of loose days (0–1). */
+export const LOOSE_SHARE_CHANGE = 0.15;
+/** A share of loose days this high is worth watching even when unchanged. */
+export const LOOSE_SHARE_HIGH = 0.25;
+/** A day with a stool scored this or looser is a "loose day". */
+export const LOOSE_SCORE = 5;
+export const IDEAL_STOOL: readonly [number, number] = [2, 3];
+/** Meaningful weight change, as a share of body weight. */
+export const WEIGHT_CHANGE_SHARE = 0.01;
+
+/** The weight trend is a line fitted over this many days… */
+export const TREND_DAYS = 56;
+/** …and needs this many weigh-in days… */
+export const TREND_MIN_WEIGHINS = 3;
+/** …spread over at least this many days. */
+export const TREND_MIN_SPAN = 14;
+/**
+ * Slower than this (share of body weight per week) counts as flat: it is the meaningful
+ * change of 1 % spread over four weeks.
+ */
+export const FLAT_PER_WEEK = WEIGHT_CHANGE_SHARE / 4;
+/** An estimate further out than this is shown as "more than a year". */
+export const MAX_ETA_DAYS = 364;
+/** Losing faster than this per week is worth mentioning to the vet. */
+export const FAST_LOSS_PER_WEEK = 0.02;
+/** Losing more than this within four weeks without wanting to is worth mentioning. */
+export const UNINTENDED_LOSS = 0.05;
+
+/** Intake within ±this of the calorie goal counts as on goal. */
+export const ON_GOAL = 0.05;
+/** Usable marked days in the last 28 from which only marked days are used. */
+export const MIN_MARKED_DAYS = 5;
+export const DEFAULT_TREAT_LIMIT_PCT = 10;
+
+/** Patterns: usable days needed in the with group and in the without group. */
+export const MIN_PATTERN_DAYS = 15;
+/** Separate exposure periods needed before anything can stand out. */
+export const MIN_EPISODES = 3;
+/** Uncorrected level for "possible". */
+export const POSSIBLE_P = 0.05;
+/** Family-wise level for "stands out", divided by the number of things compared. */
+export const FAMILY_ALPHA = 0.1;
+/** "Not exposed" needs food information on this share of the window's days (all, for short windows). */
+export const KNOWN_SHARE = 0.8;
+export const SHORT_WINDOW = 3;
+
+export const BEFORE_AFTER_DAYS = [14, 28, 56] as const;
+export const BASELINE_DAYS = 28;
+/** Substitute comparison when there is no baseline: first vs. latest two weeks. */
+export const PHASE_DAYS = 14;
+export const TRIAL_DEFAULT_WEEKS = 8;
+export const TRIAL_MAX_WEEKS = 26;
+export const REINTRO_DEFAULT_WEEKS = 2;
+
+/** Food switches: a food is new after this many logged days without it… */
+export const SWITCH_ABSENT_DAYS = 14;
+/** …and established when it is on at least half of the following logged days. */
+export const SWITCH_WINDOW = 14;
+export const SWITCH_MIN_SHARE = 0.5;
+export const SWITCH_MIN_DAYS = 4;
+/** Logged days with main food needed before the first switch can be detected. */
+export const SWITCH_MIN_HISTORY = 7;
+/** A longer gap without logged food makes a switch date approximate. */
+export const SWITCH_GAP_DAYS = 7;
+/** A manual marker this close to a detected switch replaces it. */
+export const MARKER_REPLACES_DAYS = 7;
