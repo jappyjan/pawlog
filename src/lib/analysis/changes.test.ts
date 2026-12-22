@@ -6,7 +6,8 @@ import { addDays, dayRange } from "./dates";
 import { indexFoods } from "./foods";
 import { medicationDays, medicationPeriods, type MedInfo } from "./meds";
 import { detectSwitches, knownSwitches, mainFoodDays, mergeSwitches } from "./switches";
-import { foodPeriods } from "./timeline";
+import { buckets } from "./buckets";
+import { foodPeriods, joinsWeights } from "./timeline";
 import { ago, at, build, entry, food, item, meal, note, TODAY, TZ } from "./testkit";
 import { checkItems, latestSpan, reintroSpans, substituteSpans, trialSlips, trialStep, type Trial } from "./trial";
 import type { Entry } from "./types";
@@ -236,4 +237,12 @@ test("changes list food switches, medication, vet visits and trials by day", () 
     today: TODAY,
   });
   expect(list.map((c) => c.kind)).toEqual(["trialStart", "medStart", "vet", "food", "medEnd"]);
+});
+
+test("weights more than six weeks apart are not joined, also from a range starting late in a week", () => {
+  // 2026-03-01 is a Sunday, so the first bucket holds a single day.
+  const bins = buckets("2026-03-01", "2026-12-20");
+  expect(bins[0].days).toHaveLength(1);
+  expect(joinsWeights(bins, 0, 6)).toBe(true);
+  expect(joinsWeights(bins, 0, bins.length - 1)).toBe(false);
 });

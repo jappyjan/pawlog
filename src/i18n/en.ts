@@ -551,7 +551,7 @@ export const en = {
     weightLine_other: "{{from}} kg → {{to}} kg ({{count}} weigh-in days)",
     noWeight: "No weigh-ins in this period.",
     goal: "Goal: {{what}}",
-    trend: "Current trend: {{rate}}",
+    trend: "Trend at the end of the period: {{rate}}",
     feeding: "Feeding and treats",
     intake_one: "{{kcal}} kcal a day on {{count}} day ({{basis}})",
     intake_other: "{{kcal}} kcal a day on {{count}} days ({{basis}})",

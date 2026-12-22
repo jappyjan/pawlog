@@ -18,6 +18,13 @@ export function bucketCalories(days: Days, buckets: Bucket[], today: Day): (Stat
   });
 }
 
+/** Whether two weight points are close enough to join: no line across more than six weeks. */
+export function joinsWeights(buckets: Bucket[], earlier: number, later: number): boolean {
+  // The nominal width: the first and last bucket are cut off at the range.
+  const size = Math.max(...buckets.map((b) => b.days.length));
+  return (later - earlier) * size <= 42;
+}
+
 export type Period = { name: string; from: Day; to: Day; approximate?: boolean };
 
 /**

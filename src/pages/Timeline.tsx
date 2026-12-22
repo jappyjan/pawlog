@@ -7,7 +7,7 @@ import { PageHeader } from "../components/PageHeader";
 import { buckets, type Bucket } from "../lib/analysis/buckets";
 import { addDays, dayOf, type Day } from "../lib/analysis/dates";
 import { mainFoodDays } from "../lib/analysis/switches";
-import { bucketCalories, bucketStats, foodPeriods, type Period } from "../lib/analysis/timeline";
+import { bucketCalories, bucketStats, foodPeriods, joinsWeights, type Period } from "../lib/analysis/timeline";
 import { dayShort, dayFull, ingredientList, num } from "../lib/labels";
 
 const RANGES = { m3: 91, m6: 182, y1: 365, all: null } as const;
@@ -109,8 +109,6 @@ function buildLanes(data: DogData, bins: Bucket[], from: Day, t: TFunction): Lan
     read: (i) => (weight[i].avg === null ? t("timeline.notLogged") : `${num(weight[i].avg!, 1)} kg (${n(weight[i].n)})`),
     draw: (x, w) => {
       const y = (v: number) => 44 - ((v - lo) / (hi - lo)) * 40;
-      // The nominal width: the first and last bucket are cut off at the range.
-      const size = Math.max(...bins.map((b) => b.days.length));
       let last: number | null = null;
       return weight.map((s, i) => {
         if (s.avg === null) return null;
@@ -119,7 +117,7 @@ function buildLanes(data: DogData, bins: Bucket[], from: Day, t: TFunction): Lan
         return (
           <g key={i}>
             {/* No line across a long stretch without weighing. */}
-            {prev !== null && (i - prev) * size <= 42 && <line x1={x(prev) + w / 2} y1={y(weight[prev].avg!)} x2={x(i) + w / 2} y2={y(s.avg)} stroke={COLORS.weight} strokeWidth={2} />}
+            {prev !== null && joinsWeights(bins, prev, i) && <line x1={x(prev) + w / 2} y1={y(weight[prev].avg!)} x2={x(i) + w / 2} y2={y(s.avg)} stroke={COLORS.weight} strokeWidth={2} />}
             <circle cx={x(i) + w / 2} cy={y(s.avg)} r={3} fill={COLORS.weight} />
           </g>
         );

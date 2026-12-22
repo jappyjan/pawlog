@@ -553,7 +553,7 @@ export const de: Translation = {
     weightLine_other: "{{from}} kg → {{to}} kg ({{count}} Wiegetage)",
     noWeight: "Keine Wiegungen in diesem Zeitraum.",
     goal: "Ziel: {{what}}",
-    trend: "Aktueller Trend: {{rate}}",
+    trend: "Trend am Ende des Zeitraums: {{rate}}",
     feeding: "Fütterung und Leckerli",
     intake_one: "{{kcal}} kcal pro Tag an {{count}} Tag ({{basis}})",
     intake_other: "{{kcal}} kcal pro Tag an {{count}} Tagen ({{basis}})",
