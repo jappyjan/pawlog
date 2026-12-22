@@ -241,8 +241,14 @@ describe("comparisons and summary rows", () => {
     const fed = (from: number, n: number, kcal: number) => Array.from({ length: n }, (_, i) => meal(ago(from + i), [item("k", kcal)]));
     const kcal = (b: number, n = 10, marks: string[] = []) => compareCalories(build({ entries: [...fed(28, 10, 1000), ...fed(1, n, b)], marks }), span(55, 28), span(27, 0), TODAY);
     expect(kcal(1040)).toMatchObject({ change: "same", estimate: true });
-    expect(kcal(1050).change).toBe("up");
-    expect(kcal(1050, 6).change).toBeNull();
+    // Unmarked days may miss meals: they can be the higher side, never the lower one.
+    const before = dayRange(ago(37), ago(28));
+    const after = dayRange(ago(10), ago(1));
+    expect(kcal(1050)).toMatchObject({ change: null, unsure: true });
+    expect(kcal(500, 10, before)).toMatchObject({ change: null, unsure: true });
+    expect(kcal(1050, 10, before)).toMatchObject({ change: "up", unsure: false, estimate: true });
+    expect(kcal(900, 10, after)).toMatchObject({ change: "down", unsure: false });
+    expect(kcal(1050, 6, before)).toMatchObject({ change: null, unsure: false });
     // Six marked days are too few to compare by themselves; seven are enough.
     expect(kcal(1050, 10, [1, 2, 3, 4, 5, 6].map(ago)).after.n).toBe(10);
     expect(kcal(1050, 10, [1, 2, 3, 4, 5, 6, 7].map(ago)).after.n).toBe(7);
@@ -258,7 +264,7 @@ describe("comparisons and summary rows", () => {
     const foods = indexFoods([food("a", { kcalPer: undefined }), food("b"), food("oil", { kind: "supplement", kcalPer: undefined })]);
     const bare = (id: string) => ({ foodId: id, name: id, qty: 10, unit: "g" as const });
     const entries = [meal(ago(1), [bare("a"), bare("b"), bare("oil")]), meal(ago(2), [{ name: "Scraps" }]), meal(ago(3), [bare("a")]), meal(ago(4), [{ name: "Whole meal" }], { kcal: 300 })];
-    expect(withoutCalories(entries, foods)).toEqual(["a", "Scraps"]);
+    expect(withoutCalories(entries, foods)).toEqual(["a", "Scraps", "Whole meal"]);
   });
 
   test("a running trial compares with its baseline", () => {

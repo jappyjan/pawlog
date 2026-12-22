@@ -292,7 +292,8 @@ export default defineSchema({
     endsOn: v.optional(v.string()), // YYYY-MM-DD, last day of the course (inclusive)
     endsAt: v.optional(v.number()), // when the course ends (end of endsOn, or the moment it was finished)
     startedOn: v.optional(v.string()), // YYYY-MM-DD
-    pauses: v.optional(v.array(v.object({ from: v.number(), to: v.optional(v.number()) }))),
+    // approximate: paused before pauses were recorded, so `from` is only the last known dose
+    pauses: v.optional(v.array(v.object({ from: v.number(), to: v.optional(v.number()), approximate: v.optional(v.boolean()) }))),
   }).index("by_dog", ["dogId"]),
 
   reminders: defineTable({

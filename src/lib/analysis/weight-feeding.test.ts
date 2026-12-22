@@ -86,6 +86,9 @@ describe("weight verdict", () => {
   test("with only one end of the range set, a loss or gain aims for it", () => {
     expect(v(23, -0.2, "lose", { minKg: 20 })).toMatchObject({ state: "onTrack", position: "above", etaDays: 105 });
     expect(v(16, 0.2, "gain", { maxKg: 18 })).toMatchObject({ state: "onTrack", position: "below", etaDays: 70 });
+    // Holding the aimed-for weight, a little to either side of it, is fine.
+    expect(v(20.05, 0, "lose", { minKg: 20 })).toMatchObject({ state: "inRange", ok: true });
+    expect(v(17.95, 0, "gain", { maxKg: 18 })).toMatchObject({ state: "inRange", ok: true });
     expect(v(19, 0, "maintain", { minKg: 18 })).toMatchObject({ state: "steady", position: "in" });
   });
 

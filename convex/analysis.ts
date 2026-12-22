@@ -77,7 +77,7 @@ export const overview = query({
           ? null
           : await ctx.db
               .query("events")
-              .withIndex("by_medication_at", (q) => q.eq("medicationId", m._id))
+              .withIndex("by_medication_at", (q) => q.eq("medicationId", m._id).gte("at", EARLIEST_AT))
               .filter((q) => q.eq(q.field("dogId"), dogId))
               .first();
         return {

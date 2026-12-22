@@ -8,18 +8,16 @@ import type { Entry } from "./types";
 
 export const switchId = (s: SwitchView) => `food:${s.source === "manual" ? s.id : `${s.day}:${s.key}`}`;
 
-/** The latest change that brought in a medication, food or ingredient, to look at before and after it. */
+/** The latest change that brought in a medication, food or ingredient (else took it away), to look at before and after it. */
 export function changeFor(factor: { kind: string; id: string }, changes: ChangeEvent[], switches: SwitchView[], foods: FoodIndex): string | undefined {
   if (factor.kind === "medication") return changes.filter((c) => c.kind === "medStart" && c.id.split(":")[1] === factor.id).at(-1)?.id;
   if (factor.kind !== "food" && factor.kind !== "ingredient") return undefined;
   const has = (key: string) => (factor.kind === "food" ? key === factor.id : !!foods.byId.get(key)?.ingredients?.includes(factor.id));
   const keys = (s: SwitchView) => (s.source === "detected" ? s.key.split("|") : [s.foodId ?? `name:${nameKey(s.foodName)}`]);
+  const before = (s: SwitchView) => (s.previous ?? "").split(" + ").map((n) => foods.byName.get(nameKey(n))?.id ?? `name:${nameKey(n)}`);
   // Newest first, as the switches come.
-  const found = switches.find((s) => {
-    if (s.source === "detected" && s.dismissedId) return false;
-    const before = (s.previous ?? "").split(" + ").map((n) => foods.byName.get(nameKey(n))?.id ?? "");
-    return keys(s).some(has) && !before.some(has);
-  });
+  const kept = switches.filter((s) => s.source === "manual" || !s.dismissedId);
+  const found = kept.find((s) => keys(s).some(has) && !before(s).some(has)) ?? kept.find((s) => !keys(s).some(has) && before(s).some(has));
   return found && switchId(found);
 }
 

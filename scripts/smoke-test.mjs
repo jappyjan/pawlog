@@ -251,6 +251,13 @@ await b.mutation(api.foodChanges.remove, { changeId: changes.find((c) => c._id !
 changes = await a.query(api.foodChanges.list, { dogId });
 assert(changes.length === 1 && changes[0]._id === markerId, "a dismissal can be taken back");
 
+// Changing what was eaten to food without calories drops the old total.
+const swapped = await a.mutation(api.events.log, { dogId, type: "meal", items: [{ name: "Counted", kcal: 80 }] });
+await b.mutation(api.events.update, { eventId: swapped, at: Date.now(), mealKind: "meal", items: [{ name: "Uncounted" }] });
+const swappedNow = (await a.query(api.events.range, { dogId, from: Date.now() - 60_000 })).find((e) => e._id === swapped);
+assert(swappedNow.items[0].name === "Uncounted" && swappedNow.kcal === undefined, "a changed meal does not keep the old calories");
+await a.mutation(api.events.remove, { eventId: swapped });
+
 // A medication with a start date and a recorded pause.
 await a.mutation(api.medications.update, { medicationId: medId, name: "Apoquel", end: null, startedOn: dayBack(9) });
 await b.mutation(api.medications.setActive, { medicationId: medId, active: false });
@@ -260,6 +267,7 @@ assert(overview.medications[0].startedOn === dayBack(9) && overview.medications[
 await a.mutation(api.medications.update, { medicationId: medId, name: "Apoquel", end: null });
 overview = await a.query(api.analysis.overview, { dogId });
 assert(overview.medications[0].startedOn === dayBack(9), "an old client saving a medication keeps its start date");
+assert(await rejects(a.mutation(api.medications.update, { medicationId: medId, name: "Apoquel", end: { endsOn: dayBack(20), endsAt: Date.now() - 20 * 86_400_000 } }), "The end is before the start"), "an end before the kept start is refused");
 const paws = await a.mutation(api.behaviours.create, { dogId, name: "Licking" });
 await b.mutation(api.behaviours.log, { behaviourId: paws, severity: 2 });
 

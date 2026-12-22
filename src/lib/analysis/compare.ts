@@ -93,18 +93,25 @@ export function compareWeight(days: Days, before: Span, after: Span): Comparison
   return { before: a, after: b, change };
 }
 
-/** Calories have their own rules (marked days, unknowns), shared with the feeding card. */
-export function compareCalories(days: Days, before: Span, after: Span, today: Day): Comparison & { estimate: boolean } {
+/**
+ * Calories have their own rules (marked days, unknowns), shared with the feeding card. Unmarked
+ * days may miss meals, so their side is never called the lower one (`unsure`).
+ */
+export function compareCalories(days: Days, before: Span, after: Span, today: Day): Comparison & { estimate: boolean; unsure: boolean } {
   const [a, b] = [before, after].map((s) => intakeBetween(days, s.from, s.to > today ? today : s.to, today, MIN_DAYS_AVERAGE, MIN_DAYS_SIDE));
   let change: Change | null = null;
+  let unsure = false;
   if (a.days.length >= MIN_DAYS_SIDE && b.days.length >= MIN_DAYS_SIDE) {
     const delta = a.avg ? (b.avg! - a.avg) / a.avg : b.avg ? Infinity : 0;
     change = delta >= INTAKE_CHANGE - 1e-9 ? "up" : delta <= -INTAKE_CHANGE + 1e-9 ? "down" : "same";
+    const lower = change === "up" ? a : change === "down" ? b : null;
+    if (lower?.mode === "estimate") [change, unsure] = [null, true];
   }
   return {
     before: { avg: a.avg, n: a.days.length },
     after: { avg: b.avg, n: b.days.length },
     change,
+    unsure,
     estimate: [a, b].some((i) => i.mode === "estimate" && i.days.length > 0),
   };
 }

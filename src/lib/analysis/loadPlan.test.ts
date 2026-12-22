@@ -22,4 +22,6 @@ test("a baseline that reaches into the range or lies in it", () => {
 
 test("a mistyped year does not load centuries", () => {
   expect(loadPlan({ from: "0202-05-03", to: TODAY })).toMatchObject({ from: "2000-01-01" });
+  expect(loadPlan({ from: "2026-01-01", to: TODAY }, { from: "1999-12-08", to: "2000-01-04" }).extra).toEqual({ from: "2000-01-01", to: "2000-01-04" });
+  expect(loadPlan({ from: "2026-01-01", to: TODAY }, { from: "1999-12-04", to: "1999-12-31" }).extra).toBeNull();
 });

@@ -96,9 +96,10 @@ describe("meals and calories", () => {
     expect(mealCalories(entry("meal", TODAY), foods).unknown).toBe(true);
   });
 
-  test("a total without any item's calories is the whole meal and is not counted twice", () => {
+  test("a total without any item's calories is not counted twice, and an unknown item stays unknown", () => {
     const i = { foodId: "kibble", name: "kibble", qty: 50, unit: "g" as const };
-    expect(mealCalories(entry("meal", TODAY, { items: [i, { name: "mystery" }], kcal: 250 }), foods)).toEqual({ total: 250, treats: 0, unknown: false });
+    expect(mealCalories(entry("meal", TODAY, { items: [i, { name: "mystery" }], kcal: 250 }), foods)).toEqual({ total: 250, treats: 0, unknown: true });
+    expect(mealCalories(entry("meal", TODAY, { items: [i], kcal: 250 }), foods)).toEqual({ total: 250, treats: 0, unknown: false });
   });
 
   test("free text resolves by exact name when unambiguous, deleted and archived foods included", () => {

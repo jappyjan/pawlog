@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useApp } from "../lib/app";
@@ -47,7 +47,13 @@ function Compare({ data, older, onOlder, id, setId, size, setSize }: { data: Dog
   // Only changes inside the loaded days can be compared.
   const first = older ? data.from : addDays(data.today, -(LISTED_DAYS - 1));
   const changes = data.changes.filter((c) => c.kind !== "medEnd" && c.kind !== "trialEnd" && c.day >= first && c.day <= data.today).reverse();
-  const chosen = changes.find((c) => c.id === id) ?? changes[0];
+  const found = changes.find((c) => c.id === id);
+  const chosen = found ?? changes[0];
+  // A link can lead to a change from before the listed year.
+  const missing = !!id && !found;
+  useEffect(() => {
+    if (missing && !older) onOlder();
+  }, [missing, older, onOlder]);
   const olderButton = !older && (
     <button type="button" className="text-sm font-semibold text-brand" onClick={onOlder}>
       {t("compare.older")}
@@ -80,6 +86,7 @@ function Compare({ data, older, onOlder, id, setId, size, setSize }: { data: Dog
           <p className="mt-1 break-words text-sm font-semibold">
             {changeText(chosen)} · {date(chosen)}
           </p>
+          {missing && older && <p className="mt-1 text-sm text-muted">{t("compare.notFound")}</p>}
           {olderButton}
         </div>
         <fieldset>
@@ -108,7 +115,7 @@ function Compare({ data, older, onOlder, id, setId, size, setSize }: { data: Dog
 
 function Results({ data, before, after, medication }: { data: DogData; before: Span; after: Span; medication: boolean }) {
   const { t } = useTranslation();
-  type Row = { key: string; name: string; result: Comparison | StoolComparison; format: (v: number, side: "before" | "after") => string; weighIns?: boolean; note?: string };
+  type Row = { key: string; name: string; result: Comparison | StoolComparison; format: (v: number, side: "before" | "after") => string; weighIns?: boolean; unsure?: boolean; note?: string };
   const rows: Row[] = data.behaviours
     .filter((b) => !b.archived)
     .map((b) => ({ key: b._id, name: b.name, result: compareBehaviour(data.days, b._id, before, after), format: (v: number) => t("patterns.ofThree", { avg: num(v, 1) }) }));
@@ -127,6 +134,7 @@ function Results({ data, before, after, medication }: { data: DogData; before: S
     name: t("compare.calories"),
     result: calories,
     format: (v) => `${num(v)} kcal`,
+    unsure: calories.unsure,
     note: calories.estimate ? t("compare.estimate") : undefined,
   });
   rows.push({ key: "walking", name: t("compare.walking"), result: compareWalking(data.days, before, after), format: (v) => `${num(v)} min` });
@@ -143,7 +151,7 @@ function Results({ data, before, after, medication }: { data: DogData; before: S
           <li key={r.key} className="py-3">
             <p className="flex flex-wrap items-baseline justify-between gap-x-2">
               <span className="min-w-0 break-words font-semibold">{r.name}</span>
-              <span className="text-xs font-semibold text-muted">{r.result.change ? t(`compare.${r.result.change}`) : t("compare.tooFew")}</span>
+              <span className="text-xs font-semibold text-muted">{r.result.change ? t(`compare.${r.result.change}`) : t(r.unsure ? "compare.unsure" : "compare.tooFew")}</span>
             </p>
             <dl className="mt-1 grid grid-cols-2 gap-2 text-sm">
               {(["before", "after"] as const).map((side) => (

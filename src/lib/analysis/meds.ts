@@ -1,3 +1,4 @@
+import { EARLIEST_AT } from "../../../convex/limits";
 import { addDays, dayOf, type Day } from "./dates";
 import type { Entry } from "./types";
 
@@ -8,7 +9,7 @@ export type MedInfo = {
   active: boolean;
   startedOn?: Day;
   endsOn?: Day;
-  pauses?: { from: number; to?: number }[];
+  pauses?: { from: number; to?: number; approximate?: boolean }[];
   createdAt: number;
   firstDoseAt?: number | null;
 };
@@ -34,7 +35,7 @@ export type MedPeriod = {
 export function medicationPeriods(meds: MedInfo[], entries: Entry[], timeZone: string, today: Day): MedPeriod[] {
   const doses = new Map<string, { first: number; last: number }>();
   for (const e of entries) {
-    if (e.type !== "medication" || !e.medicationId || dayOf(e.at, timeZone) > today) continue;
+    if (e.type !== "medication" || !e.medicationId || e.at < EARLIEST_AT || dayOf(e.at, timeZone) > today) continue;
     const d = doses.get(e.medicationId);
     if (!d) doses.set(e.medicationId, { first: e.at, last: e.at });
     else {
@@ -71,7 +72,7 @@ export function medicationPeriods(meds: MedInfo[], entries: Entry[], timeZone: s
       }
       if (pausedOn >= end) break;
       if (resumed !== undefined && resumed <= addDays(pausedOn, 1)) continue;
-      out.push({ medicationId: m.id, name: m.name, deleted: false, from, to: pausedOn, approximate, approximateEnd: false, ongoing: false });
+      out.push({ medicationId: m.id, name: m.name, deleted: false, from, to: pausedOn, approximate, approximateEnd: !!p.approximate, ongoing: false });
       if (resumed === undefined) {
         open = false;
         break;

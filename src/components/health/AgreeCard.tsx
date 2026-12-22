@@ -52,6 +52,7 @@ export function AgreeCard({ data }: { data: DogData }) {
   const worseStands = stands.filter(isWorse);
   const worsePossible = possible.filter(isWorse);
   const better = [...stands, ...possible].filter((r) => !isWorse(r));
+  const listed = [...worseStands, ...worsePossible, ...better].slice(0, 5);
   const answer = worseStands.length
     ? t("agree.standsOut", { list: names(worseStands) })
     : worsePossible.length
@@ -60,19 +61,20 @@ export function AgreeCard({ data }: { data: DogData }) {
         ? t("agree.nothing")
         : t("agree.tooFew");
   const shortFactors = [...new Map(short.map((r) => [`${r.factor.kind}:${r.factor.id}`, r.factor])).values()];
+  const links = shortFactors.map((f) => ({ what: factorLabel(f), change: changeFor(f, data.changes, data.switches, data.foodIndex) }));
   const trial = data.trial;
 
   return (
     <QuestionCard question={t("agree.q", { name: dog.name })} answer={
         <>
           <p>{answer}</p>
-          {better.length > 0 && <p className="mt-1 text-sm text-muted">{t("agree.better", { list: names(better) })}</p>}
+          {better.length > 0 && <p className="mt-1 text-sm text-muted">{t("agree.better", { list: better.map((r) => `${factorLabel(r.factor)} (${outcomeLabel(r.outcome)})`).join(", ") })}</p>}
         </>
       }
     >
-      {(stands.length > 0 || possible.length > 0) && (
+      {listed.length > 0 && (
         <ul className="mt-2 divide-y divide-line">
-          {[...stands, ...possible].slice(0, 5).map((r) => (
+          {listed.map((r) => (
             <li key={`${r.factor.kind}:${r.factor.id}:${r.outcome.kind === "stool" ? "stool" : r.outcome.id}`} className="py-2">
               <p className="flex flex-wrap items-baseline justify-between gap-x-2">
                 <span className="min-w-0 break-words font-semibold">{sentence(r)}</span>
@@ -91,13 +93,19 @@ export function AgreeCard({ data }: { data: DogData }) {
           const list = short.filter((r) => r.periods === n);
           return list.length > 0 && <p key={n}>{t(n === 1 ? "agree.onePeriod" : "agree.twoPeriods", { list: names(list) })}</p>;
         })}
-        {shortFactors.map((f) => (
-          <p key={`${f.kind}:${f.id}`}>
-            <Link to={compareLink(changeFor(f, data.changes, data.switches, data.foodIndex))} className="font-semibold text-brand">
-              {t("agree.compare", { what: factorLabel(f) })}
-            </Link>
+        {links.map(
+          ({ what, change }) =>
+            change && (
+              <p key={`${what}:${change}`}>
+                <Link to={compareLink(change)} className="font-semibold text-brand">{t("agree.compare", { what })}</Link>
+              </p>
+            ),
+        )}
+        {links.some((l) => !l.change) && (
+          <p>
+            <Link to={compareLink()} className="font-semibold text-brand">{t("patterns.beforeAfter")}</Link>
           </p>
-        ))}
+        )}
         {everyDay && <p>{t("agree.everyDay", { list: everyDay })}</p>}
         {compared > 0 && <p>{t("agree.compared", { count: compared })}</p>}
         <p>{t("agree.windows")}</p>

@@ -15,6 +15,7 @@ export function TrialChart({ data, trial, metric }: { data: DogData; trial: Tria
   const { t } = useTranslation();
   const name = metric.kind === "stool" ? t("factor.stool") : (data.behaviours.find((b) => b._id === metric.id)?.name ?? "");
   const end = trialEnd(trial, data.today);
+  const title = t(trial.status === "active" ? "trial.chart" : "trial.chartPast", { name });
   // Weeks count from the trial's start, so no bar mixes before and during.
   const rows: { from: Day; avg: number | null; n: number; during: boolean }[] = [];
   let skipped = false;
@@ -32,10 +33,10 @@ export function TrialChart({ data, trial, metric }: { data: DogData; trial: Tria
   const domain: [number, number] = metric.kind === "stool" ? [1, 7] : [0, 3];
   return (
     <figure className="mt-3">
-      <figcaption className="text-sm font-semibold text-muted">{t("trial.chart", { name })}</figcaption>
-      <div className="h-32" role="group" aria-label={`${t("trial.chart", { name })}. ${rows.map((r) => `${dayShort(r.from)}: ${r.avg === null ? "–" : num(r.avg, 1)}`).join(", ")}`}>
+      <figcaption className="text-sm font-semibold text-muted">{title}</figcaption>
+      <div className="h-32" role="group" aria-label={`${title}. ${rows.map((r) => `${dayShort(r.from)}: ${r.avg === null ? "–" : num(r.avg, 1)}`).join(", ")}`}>
         <ResponsiveContainer>
-          <BarChart aria-label={t("trial.chart", { name })} data={rows} margin={{ top: 8, right: 0, bottom: 0, left: -32 }} barCategoryGap={2}>
+          <BarChart aria-label={title} data={rows} margin={{ top: 8, right: 0, bottom: 0, left: -32 }} barCategoryGap={2}>
             <CartesianGrid vertical={false} stroke="var(--color-line)" />
             <XAxis dataKey="from" tickFormatter={dayShort} minTickGap={24} {...axis} />
             <YAxis domain={domain} allowDecimals={false} allowDataOverflow {...axis} />

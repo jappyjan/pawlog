@@ -17,7 +17,8 @@ export type LoadPlan = {
  * months are added, so an old trial does not pull in everything logged since.
  */
 export function loadPlan(range: Span, extra?: Span): LoadPlan {
-  const from = range.from < EARLIEST_DAY ? EARLIEST_DAY : range.from;
+  const valid = (day: Day) => (day < EARLIEST_DAY ? EARLIEST_DAY : day);
+  const from = valid(range.from);
   const months = new Set<string>();
   // Months are UTC: the extra day either side covers households east and west of Greenwich.
   const add = (a: Day, b: Day) => {
@@ -26,7 +27,7 @@ export function loadPlan(range: Span, extra?: Span): LoadPlan {
   };
   // A switch is only recognised against what was eaten before it, so start a bit earlier.
   add(addDays(from, -SWITCH_LOOKBACK_DAYS), range.to);
-  const before = extra && extra.from < from ? { from: extra.from, to: extra.to < from ? extra.to : addDays(from, -1) } : null;
+  const before = extra && extra.to >= EARLIEST_DAY && valid(extra.from) < from ? { from: valid(extra.from), to: extra.to < from ? extra.to : addDays(from, -1) } : null;
   if (before) add(before.from, before.to);
   return { from, to: range.to, extra: before, months: [...months].sort() };
 }

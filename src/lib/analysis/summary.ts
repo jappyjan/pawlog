@@ -99,7 +99,7 @@ export function usedUnknown(entries: Entry[], foods: FoodIndex): UsedUnknown {
 export function withoutCalories(entries: Entry[], foods: FoodIndex): string[] {
   const uses = new Map<string, { name: string; n: number }>();
   for (const e of entries) {
-    if (e.type !== "meal" || (e.kcal !== undefined && e.items?.every((i) => i.kcal === undefined))) continue;
+    if (e.type !== "meal") continue;
     for (const item of e.items ?? []) {
       const food = resolveItem(item, foods);
       if (food?.kind === "supplement" || itemKcal(item, food) !== undefined) continue;

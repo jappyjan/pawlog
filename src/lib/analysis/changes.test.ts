@@ -221,6 +221,16 @@ describe("medication periods", () => {
     expect(medicationPeriods([{ ...med, active: false, startedOn: ago(30) }], entries, TZ, TODAY)).toEqual([expect.objectContaining({ from: ago(30), to: ago(12), approximateEnd: true, ongoing: false })]);
   });
 
+  test("resumed after such a pause, the end before it stays rough", () => {
+    const resumed = { ...med, startedOn: ago(30), pauses: [{ from: at(ago(12)), to: at(ago(4)), approximate: true }] };
+    expect(periods(resumed).map((p) => [p.from, p.to, p.approximateEnd])).toEqual([[ago(30), ago(12), true], [ago(4), TODAY, false]]);
+  });
+
+  test("a dose with a mistyped year does not start a course centuries ago", () => {
+    const doses = [entry("medication", "0202-05-03", { medicationId: "m" }), entry("medication", ago(8), { medicationId: "m" })];
+    expect(periods(med, doses)[0].from).toBe(ago(8));
+  });
+
   test("doses of a deleted medication stay", () => {
     const entries = [entry("medication", ago(9), { medicationId: "gone" }), entry("medication", ago(3), { medicationId: "gone" })];
     const p = medicationPeriods([], entries, TZ, TODAY);
@@ -270,6 +280,8 @@ test("a factor's change: the latest course, or the switch that brought the food 
   expect(at("food", "roo")).toBe(ago(10));
   expect(at("ingredient", "kangaroo")).toBe(ago(10));
   expect(at("ingredient", "beef")).toBe(ago(40));
+  expect(at("ingredient", "rice")).toBe(ago(40)); // brought in, rather than taken away later
+  expect(at("food", "plain")).toBe(ago(40)); // only taken away
   expect(at("ingredient", "horse")).toBeUndefined(); // dismissed
   expect(at("longWalk", "longWalk")).toBeUndefined();
 });

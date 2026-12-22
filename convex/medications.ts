@@ -112,7 +112,8 @@ export const update = mutation({
     await requireDog(ctx, med.dogId);
     const fields = clean(rest);
     if (!fields.name) throw new ConvexError("Name is required");
-    if (startedOn && end && startedOn > end.endsOn) throw new ConvexError("The end is before the start");
+    const start = startedOn === undefined ? med.startedOn : startedOn;
+    if (start && end && start > end.endsOn) throw new ConvexError("The end is before the start");
     await ctx.db.patch(medicationId, fields);
     if (startedOn !== undefined) await ctx.db.patch(medicationId, { startedOn: startedOn ? checkPastDay(startedOn) : undefined });
     const title = `${fields.name}${fields.dosage ? ` (${fields.dosage})` : ""}`;
@@ -169,13 +170,13 @@ export const setActive = mutation({
       const last = pauses.at(-1);
       if (last && last.to === undefined) pauses = [...pauses.slice(0, -1), { ...last, to: Date.now() }];
       else {
-        // Paused before pauses were recorded: it was given until the last dose at the latest known.
+        // Paused before pauses were recorded: only the last dose tells how long it was given.
         const dose = await ctx.db
           .query("events")
           .withIndex("by_medication_at", (q) => q.eq("medicationId", medicationId).lte("at", Date.now()))
           .order("desc")
           .first();
-        pauses = [...pauses.slice(-199), { from: dose?.at ?? med._creationTime, to: Date.now() }];
+        pauses = [...pauses.slice(-199), { from: dose?.at ?? med._creationTime, to: Date.now(), approximate: true }];
       }
     }
     await ctx.db.patch(medicationId, { active, pauses: pauses.length ? pauses : undefined });

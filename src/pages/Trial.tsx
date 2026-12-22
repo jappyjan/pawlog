@@ -229,6 +229,7 @@ function Slips({ data, trial }: { data: DogData; trial: StoredTrial }) {
   const ignore = useMutation(api.trials.ignoreSlip);
   const [adding, setAdding] = useState(false);
   const [all, setAll] = useState(false);
+  const [allUnchecked, setAllUnchecked] = useState(false);
   const trialId = trial.id as Id<"trials">;
   const { slips, unchecked } = trialSlips(trial, data.entries, data.foodIndex, data.timeZone, data.today);
   return (
@@ -273,13 +274,17 @@ function Slips({ data, trial }: { data: DogData; trial: StoredTrial }) {
           <summary className="cursor-pointer text-sm font-semibold">{t("trial.unchecked", { count: unchecked.length })}</summary>
           <p className="text-xs text-muted">{t("trial.uncheckedHint")}</p>
           <ul className="mt-1 space-y-1 text-sm">
-            {unchecked.slice(0, LISTED).map((u) => (
+            {unchecked.slice(0, allUnchecked ? undefined : LISTED).map((u) => (
               <li key={u.id} className="break-words">
                 {dayFull(u.day)}: {u.foods.filter(Boolean).join(", ") || t("trial.noName")}
               </li>
             ))}
-            {unchecked.length > LISTED && <li>{t("vetSummary.more", { count: unchecked.length - LISTED })}</li>}
           </ul>
+          {!allUnchecked && unchecked.length > LISTED && (
+            <button type="button" className="mt-1 text-sm font-semibold text-brand" onClick={() => setAllUnchecked(true)}>
+              {t("switches.showAll", { n: unchecked.length })}
+            </button>
+          )}
         </details>
       )}
       <Sheet open={adding} onClose={() => setAdding(false)} title={t("trial.addSlip")}>

@@ -9,6 +9,7 @@ import {
   TREND_MIN_SPAN,
   TREND_MIN_WEIGHINS,
   UNINTENDED_LOSS,
+  WEIGHT_CHANGE_SHARE,
 } from "./thresholds";
 
 export type WeighDay = { day: Day; kg: number };
@@ -91,10 +92,10 @@ export type WeightVerdict = WeightTrend & {
   ok: boolean | null;
 };
 
-/** With only the far end of the range set, that end is what a loss or gain aims for. */
+/** With only the far end of the range set, a loss or gain aims for that end, give or take what counts as a change. */
 function aim({ direction, minKg, maxKg }: Goal): Goal {
-  if (direction === "lose") return { direction, minKg, maxKg: maxKg ?? minKg };
-  if (direction === "gain") return { direction, minKg: minKg ?? maxKg, maxKg };
+  if (direction === "lose") return { direction, minKg, maxKg: maxKg ?? (minKg && minKg * (1 + WEIGHT_CHANGE_SHARE)) };
+  if (direction === "gain") return { direction, minKg: minKg ?? (maxKg && maxKg * (1 - WEIGHT_CHANGE_SHARE)), maxKg };
   return { direction, minKg, maxKg };
 }
 
@@ -131,7 +132,7 @@ export function weightVerdict(weighins: WeighDay[], goalSet: Goal, today: Day): 
   // Distance to the nearest edge of the range, if the trend leads there.
   let etaDays: number | null = null;
   if (state === "onTrack" && position !== null && position !== "in" && t.perWeekKg !== null && t.currentKg !== null) {
-    const edge = position === "above" ? goal.maxKg! : goal.minKg!;
+    const edge = position === "above" ? (goalSet.maxKg ?? goalSet.minKg!) : (goalSet.minKg ?? goalSet.maxKg!);
     etaDays = Math.ceil(((edge - t.currentKg) / t.perWeekKg) * 7 - 1e-6);
   }
   const overAYear = etaDays !== null && etaDays > MAX_ETA_DAYS;

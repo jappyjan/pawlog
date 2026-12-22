@@ -52,7 +52,7 @@ export function mealCalories(e: Entry, foods: FoodIndex): MealCalories {
     const total = e.kcal ?? 0;
     return { total, treats: treatMeal ? total : 0, unknown: e.kcal === undefined };
   }
-  // A total stored without any item's calories already stands for the whole meal.
+  // A total stored without any item's calories is not added to: Today shows the same.
   const whole = e.kcal !== undefined && e.items.every((i) => i.kcal === undefined);
   let derived = 0;
   let treats = 0;
@@ -67,7 +67,7 @@ export function mealCalories(e: Entry, foods: FoodIndex): MealCalories {
     if (item.kcal === undefined) derived += kcal;
     if (treatMeal || food?.kind === "treat") treats += kcal;
   }
-  if (whole) return { total: e.kcal!, treats: treatMeal ? e.kcal! : Math.min(e.kcal!, Math.round(treats)), unknown: false };
+  if (whole) return { total: e.kcal!, treats: treatMeal ? e.kcal! : Math.min(e.kcal!, Math.round(treats)), unknown };
   const total = (e.kcal ?? 0) + Math.round(derived);
   return { total, treats: Math.min(total, Math.round(treats)), unknown };
 }

@@ -57,7 +57,11 @@ export function useDogData(range: Range, { baseline = false } = {}) {
   let from: Day | null = null;
   if ("from" in range) from = range.from;
   else if ("days" in range) from = addDays(today, -(range.days - 1));
-  else if (first !== undefined) from = first === null ? today : dayOf(first, timeZone);
+  else if (first !== undefined) {
+    from = first === null ? today : dayOf(first, timeZone);
+    // Everything logged so far may be dated in the future.
+    if (from > today) from = today;
+  }
   const to = "from" in range && range.to && range.to < today ? range.to : today;
   const trialStart = baseline ? trial?.start : undefined;
   const ready = !!trials;

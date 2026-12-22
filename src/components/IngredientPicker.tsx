@@ -40,6 +40,8 @@ export function IngredientPicker({
   const shown = showAll ? options : [...new Set([...picked, ...options.slice(0, 12), ...custom])];
 
   const toggle = (id: string) => {
+    // What was typed so far was only to find this one.
+    if (ingredientLabel(id).toLowerCase().startsWith(typed.trim().toLowerCase())) setTyped("");
     const next = picked.includes(id) ? picked.filter((i) => i !== id) : [...picked, id];
     onChange(next.length ? next : undefined);
   };
@@ -56,7 +58,8 @@ export function IngredientPicker({
   return (
     <fieldset className="space-y-2">
       <legend className="label">{legend}</legend>
-      <div className="flex flex-wrap gap-2">
+      {/* Tapping a chip keeps the text field focused, so its blur does not add the typed name first. */}
+      <div className="flex flex-wrap gap-2" onMouseDown={(e) => e.preventDefault()}>
         {allowNone && (
           <button type="button" aria-pressed={value?.length === 0} className={`chip ${value?.length === 0 ? "chip-on" : ""}`} onClick={() => onChange(value?.length === 0 ? undefined : [])}>
             {value?.length === 0 && "✓ "}
@@ -86,8 +89,8 @@ export function IngredientPicker({
           value={typed}
           maxLength={MAX_INGREDIENT_LENGTH}
           onChange={(e) => setTyped(e.target.value)}
-          // A name typed but not added must not get lost on saving.
-          onBlur={add}
+          // A name typed but not added must not get lost on saving. Leaving the app is no blur.
+          onBlur={() => document.hasFocus() && add()}
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
             e.preventDefault();
