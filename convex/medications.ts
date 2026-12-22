@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { clean, requireDog } from "./lib";
+import { checkDay, clean, requireDog } from "./lib";
 import { completeReminder, scheduleNotification } from "./reminders";
 import { nextOccurrence } from "./schedule";
 
@@ -51,8 +51,9 @@ export const create = mutation({
     dosage: v.optional(v.string()),
     notes: v.optional(v.string()),
     schedule: v.optional(schedule),
+    startedOn: v.optional(v.string()),
   },
-  handler: async (ctx, { dogId, schedule, ...rest }) => {
+  handler: async (ctx, { dogId, schedule, startedOn, ...rest }) => {
     const { dog, userId } = await requireDog(ctx, dogId);
     const fields = clean(rest);
     if (!fields.name) throw new ConvexError("Name is required");
@@ -64,6 +65,7 @@ export const create = mutation({
       dogId,
       householdId: dog.householdId,
       active: true,
+      startedOn: startedOn ? checkDay(startedOn) : undefined,
       endsOn: endsAt !== undefined ? schedule?.endsOn : undefined,
       endsAt,
     });
@@ -100,14 +102,17 @@ export const update = mutation({
     notes: v.optional(v.string()),
     /** null clears the end date (runs indefinitely). */
     end: v.union(courseEnd, v.null()),
+    /** Left out keeps it, null clears it. */
+    startedOn: v.optional(v.union(v.string(), v.null())),
   },
-  handler: async (ctx, { medicationId, end, ...rest }) => {
+  handler: async (ctx, { medicationId, end, startedOn, ...rest }) => {
     const med = await ctx.db.get(medicationId);
     if (!med) return;
     await requireDog(ctx, med.dogId);
     const fields = clean(rest);
     if (!fields.name) throw new ConvexError("Name is required");
     await ctx.db.patch(medicationId, fields);
+    if (startedOn !== undefined) await ctx.db.patch(medicationId, { startedOn: startedOn ? checkDay(startedOn) : undefined });
     const title = `${fields.name}${fields.dosage ? ` (${fields.dosage})` : ""}`;
     await setCourseEnd(ctx, { ...med, ...fields }, end, title);
   },
@@ -155,7 +160,11 @@ export const setActive = mutation({
     const med = await ctx.db.get(medicationId);
     if (!med) return;
     await requireDog(ctx, med.dogId);
-    await ctx.db.patch(medicationId, { active });
+    // Remember pauses, so long-term views can show when it was actually given.
+    let pauses = med.pauses ?? [];
+    if (med.active && !active) pauses = [...pauses.slice(-199), { from: Date.now() }];
+    else if (!med.active && active) pauses = pauses.map((p, i) => (i === pauses.length - 1 && p.to === undefined ? { ...p, to: Date.now() } : p));
+    await ctx.db.patch(medicationId, { active, pauses: pauses.length ? pauses : undefined });
     const reminders = await ctx.db
       .query("reminders")
       .withIndex("by_medication", (q) => q.eq("medicationId", medicationId))

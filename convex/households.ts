@@ -95,6 +95,22 @@ export const rename = mutation({
   },
 });
 
+/** `auto`: the first member's device fills it in, and never overwrites a chosen one. */
+export const setTimezone = mutation({
+  args: { timezone: v.string(), auto: v.optional(v.boolean()) },
+  handler: async (ctx, { timezone, auto }) => {
+    const { householdId } = await requireHousehold(ctx);
+    if (timezone.length > 64) throw new ConvexError("Unknown timezone");
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: timezone });
+    } catch {
+      throw new ConvexError("Unknown timezone");
+    }
+    if (auto && (await ctx.db.get(householdId))?.timezone) return;
+    await ctx.db.patch(householdId, { timezone });
+  },
+});
+
 export const regenerateInviteCode = mutation({
   args: {},
   handler: async (ctx) => {
