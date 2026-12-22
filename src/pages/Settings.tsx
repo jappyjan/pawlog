@@ -10,6 +10,7 @@ import { errorMessage } from "../lib/format";
 import { UserBadge } from "../components/Avatar";
 import { LanguageSwitch } from "../components/LanguageSwitch";
 import { useTranslation } from "react-i18next";
+import { tz } from "../lib/format";
 
 type BIPEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
@@ -45,6 +46,9 @@ export function SettingsPage() {
   const { signOut } = useAuthActions();
   const setName = useMutation(api.users.setName);
   const rename = useMutation(api.households.rename);
+  const setTimezone = useMutation(api.households.setTimezone);
+  const zone = household.timezone ?? tz();
+  const zones = Intl.supportedValuesOf("timeZone");
   const regen = useMutation(api.households.regenerateInviteCode);
   const removeMember = useMutation(api.households.removeMember);
   const leave = useMutation(api.households.leave);
@@ -91,6 +95,25 @@ export function SettingsPage() {
           <input id="s-hh" name="hh" className="input" defaultValue={household.name} />
           <button className="btn-soft">{t("common.save")}</button>
         </form>
+
+        <div>
+          <label className="label" htmlFor="s-tz">{t("settings.timezone")}</label>
+          <select
+            id="s-tz"
+            className="input"
+            value={zone}
+            onChange={(e) => {
+              void setTimezone({ timezone: e.target.value })
+                .then(() => toast({ text: t("common.saved") }))
+                .catch((err) => toast({ text: errorMessage(err), error: true }));
+            }}
+          >
+            {(zones.includes(zone) ? zones : [zone, ...zones]).map((z) => (
+              <option key={z} value={z}>{z.replaceAll("_", " ")}</option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-muted">{t("settings.timezoneHint")}</p>
+        </div>
 
         <div className="rounded-xl bg-bg p-4 text-center">
           <p className="text-sm text-muted">{t("settings.inviteHint")}</p>

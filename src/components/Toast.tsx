@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 
 type Action = { label: string; run: () => void };
-type Toast = { id: number; text: string; action?: Action; actions?: Action[]; error?: boolean };
+type Toast = { id: number; text: string; action?: Action; actions?: Action[]; error?: boolean; long?: boolean };
 const Ctx = createContext<(t: Omit<Toast, "id">) => void>(() => {});
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -10,7 +10,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback((t: Omit<Toast, "id">) => {
     const id = next.current++;
     setToasts((ts) => [...ts.slice(-2), { ...t, id }]);
-    setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), t.action || t.actions ? 7000 : 3500);
+    setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), t.long ? 12000 : t.action || t.actions ? 7000 : 3500);
   }, []);
   return (
     <Ctx.Provider value={push}>
@@ -18,7 +18,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-center gap-2 px-4"
+        className="pointer-events-none print:hidden fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-center gap-2 px-4"
       >
         {toasts.map((t) => (
           <div
@@ -27,7 +27,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               t.error ? "bg-red-600 text-white" : "bg-ink text-bg"
             }`}
           >
-            <span className="min-w-0 flex-[1_1_12rem]">{t.text}</span>
+            <span className="min-w-0 flex-[1_1_12rem] whitespace-pre-line break-words">{t.text}</span>
             <span className="ml-auto flex shrink-0 gap-4">
               {[...(t.actions ?? []), ...(t.action ? [t.action] : [])].map((a) => (
                 <button

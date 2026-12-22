@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+import { useSearchParams } from "react-router";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { Plus } from "lucide-react";
 import { api } from "../../convex/_generated/api";
@@ -9,17 +10,50 @@ import { dayLabel, startOfLocalDay } from "../lib/format";
 import { EventRow } from "../components/EventRow";
 import { EventSheet } from "../components/EventSheet";
 import { useTranslation } from "react-i18next";
+import { MarkDay } from "../components/MarkDay";
+import { fmt } from "../lib/format";
+import { useNow } from "../lib/useNow";
+
+const Calendar = lazy(() => import("../components/calendar/Calendar").then((m) => ({ default: m.Calendar })));
 
 const FILTERS: (EventType | undefined)[] = [undefined, "walk", "pee", "poop", "meal", "medication", "weight", "vet", "symptom", "note"];
 
 export function History() {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const calendar = params.get("view") === "calendar";
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-2" role="group" aria-label={t("calendar.view")}>
+        {[false, true].map((c) => (
+          <button key={String(c)} type="button" aria-pressed={calendar === c} className={`chip ${calendar === c ? "chip-on" : ""}`} onClick={() => setParams(c ? { view: "calendar" } : {}, { replace: true })}>
+            {t(c ? "calendar.calendar" : "calendar.list")}
+          </button>
+        ))}
+      </div>
+      {calendar ? (
+        <>
+          <h1 className="text-2xl font-extrabold">{t("nav.history")}</h1>
+          <Suspense fallback={<p className="text-muted">{t("common.loading")}</p>}>
+            <Calendar />
+          </Suspense>
+        </>
+      ) : (
+        <List />
+      )}
+    </div>
+  );
+}
+
+function List() {
   const { dog } = useApp();
   const { t } = useTranslation();
+  const now = useNow(60_000);
   const [type, setType] = useState<EventType | undefined>();
   const [sheet, setSheet] = useState<{ event?: Doc<"events"> } | null>(null);
   const meds = useQuery(api.medications.list, { dogId: dog._id });
   const { results, status, loadMore } = usePaginatedQuery(api.events.list, { dogId: dog._id, type }, { initialNumItems: 50 });
-  const medName = (id: string) => meds?.find((m) => m._id === id)?.name;
+  const medName = (id: string) => meds && (meds.find((m) => m._id === id)?.name ?? t("factor.deletedMed"));
 
   const groups: { day: number; items: Doc<"events">[] }[] = [];
   for (const e of results) {
@@ -28,6 +62,8 @@ export function History() {
     if (g?.day === day) g.items.push(e);
     else groups.push({ day, items: [e] });
   }
+  const dayKey = (ts: number) => fmt(ts, "yyyy-MM-dd");
+  const marks = useQuery(api.dayMarks.list, groups.length ? { dogId: dog._id, from: dayKey(groups.at(-1)!.day), to: dayKey(groups[0].day) } : "skip");
 
   return (
     <div className="space-y-4">
@@ -54,6 +90,12 @@ export function History() {
             <span>{dayLabel(g.day)}</span>
             <span className="font-medium">{summary(g.items)}</span>
           </h2>
+          {/* A filtered list cannot tell whether the day has meals. */}
+          {!type && marks && g.day <= now && (
+            <div className="px-2 pb-1">
+              <MarkDay day={dayKey(g.day)} marked={marks.includes(dayKey(g.day))} hasMeals={g.items.some((e) => e.type === "meal")} />
+            </div>
+          )}
           <ul>
             {g.items.map((e) => (
               <EventRow key={e._id} e={e} medName={medName} onClick={() => setSheet({ event: e })} />

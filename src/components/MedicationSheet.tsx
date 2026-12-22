@@ -43,6 +43,7 @@ function EditForm({ med, onDone }: { med: Med; onDone: () => void }) {
             dosage: String(fd.get("dosage")),
             notes: String(fd.get("notes")),
             end: endsOn ? courseEnd(endsOn) : null,
+            startedOn: String(fd.get("startedOn") ?? "") || null,
           });
           toast({ text: t("common.saved") });
           onDone();
@@ -79,6 +80,10 @@ function BasicFields({ med }: { med?: Med }) {
       <div>
         <label className="label" htmlFor="m-notes">{t("common.notes")}</label>
         <input id="m-notes" name="notes" className="input" placeholder={t("meds.notesPh")} defaultValue={med?.notes} />
+      </div>
+      <div>
+        <label className="label" htmlFor="m-started">{t("meds.startedOn")}</label>
+        <input id="m-started" name="startedOn" type="date" className="input" defaultValue={med?.startedOn} max={format(new Date(), "yyyy-MM-dd")} />
       </div>
     </>
   );
@@ -120,6 +125,7 @@ function NewForm({ onDone }: { onDone: () => void }) {
             name: String(fd.get("name")),
             dosage: String(fd.get("dosage")),
             notes: String(fd.get("notes")),
+            startedOn: String(fd.get("startedOn") ?? "") || undefined,
             schedule: remind && firstDueAts.length ? { times, repeat, intervalDays, firstDueAts, timezone: tz(), endsOn, endsAt } : undefined,
           });
           toast({ text: t("meds.added") });

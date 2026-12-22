@@ -1,0 +1,160 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useApp } from "../lib/app";
+import { useDogData, type DogData } from "../lib/useDogData";
+import { PageHeader } from "../components/PageHeader";
+import { overlapping, windowsAround, type ChangeEvent } from "../lib/analysis/beforeAfter";
+import { compareBehaviour, compareStool, compareWalking, compareWeight, type Comparison, type Span, type StoolComparison } from "../lib/analysis/compare";
+import { intakeBetween } from "../lib/analysis/feeding";
+import { BEFORE_AFTER_DAYS, MIN_DAYS_SIDE } from "../lib/analysis/thresholds";
+import { dayFull, ingredientList, num, percent } from "../lib/labels";
+
+export function ComparePage() {
+  const { t } = useTranslation();
+  const [older, setOlder] = useState(false);
+  const data = useDogData(older ? { all: true } : { days: 365 });
+  return (
+    <div className="space-y-4">
+      <PageHeader title={t("compare.title")} back="/health" />
+      <p className="text-sm text-muted">{t("compare.intro")}</p>
+      {data ? <Compare data={data} older={older} onOlder={() => setOlder(true)} /> : <p className="card p-4 text-sm text-muted" role="status">{t("common.loading")}</p>}
+    </div>
+  );
+}
+
+function useChangeText() {
+  const { t } = useTranslation();
+  return (c: ChangeEvent) => {
+    const name = c.kind === "trialStart" || c.kind === "trialEnd" || c.kind === "reintro" ? ingredientList(c.name.split(", ")) : c.name || (c.kind === "medStart" || c.kind === "medEnd" ? t("factor.deletedMed") : "");
+    return [t(`change.${c.kind}`), name.length > 60 ? `${name.slice(0, 60)}…` : name].filter(Boolean).join(": ");
+  };
+}
+
+function Compare({ data, older, onOlder }: { data: DogData; older: boolean; onOlder: () => void }) {
+  const { dog } = useApp();
+  const { t } = useTranslation();
+  const changeText = useChangeText();
+  // Only changes inside the loaded days can be compared.
+  const changes = data.changes.filter((c) => c.kind !== "medEnd" && c.kind !== "trialEnd" && c.day >= data.from && c.day <= data.today).reverse();
+  const [id, setId] = useState("");
+  const [size, setSize] = useState<number>(28);
+  const chosen = changes.find((c) => c.id === id) ?? changes[0];
+  const olderButton = !older && (
+    <button type="button" className="text-sm font-semibold text-brand" onClick={onOlder}>
+      {t("compare.older")}
+    </button>
+  );
+  if (!chosen)
+    return (
+      <section className="card space-y-2 p-4">
+        <p className="text-sm text-muted">{t("compare.none", { name: dog.name })}</p>
+        {olderButton}
+      </section>
+    );
+
+  const w = windowsAround(chosen.day, size, data.today);
+  const date = (c: ChangeEvent) => (c.approximate ? t("compare.approx", { date: dayFull(c.day) }) : dayFull(c.day));
+  const others = overlapping(data.changes, chosen, w.before, w.after);
+
+  return (
+    <>
+      <section className="card space-y-3 p-4">
+        <div>
+          <label className="label" htmlFor="cmp-change">{t("compare.pick")}</label>
+          <select id="cmp-change" className="input" value={chosen.id} onChange={(e) => setId(e.target.value)}>
+            {changes.map((c) => (
+              <option key={c.id} value={c.id}>
+                {date(c)} · {changeText(c)}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 break-words text-sm font-semibold">
+            {changeText(chosen)} · {date(chosen)}
+          </p>
+          {olderButton}
+        </div>
+        <fieldset>
+          <legend className="label">{t("compare.window")}</legend>
+          <div className="flex flex-wrap gap-2">
+            {BEFORE_AFTER_DAYS.map((d) => (
+              <button key={d} type="button" aria-pressed={size === d} className={`chip ${size === d ? "chip-on" : ""}`} onClick={() => setSize(d)}>
+                {t("compare.days", { count: d })}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        {w.shortened && <p className="text-sm">{t("compare.shortened", { count: w.days })}</p>}
+        {others.length > 0 && (
+          <ul className="space-y-1 rounded-xl bg-amber-500/15 p-3 text-sm">
+            {others.slice(0, 8).map((c) => (
+              <li key={c.id} className="break-words">⚠️ {t("compare.overlap", { what: changeText(c), date: date(c) })}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <Results data={data} before={w.before} after={w.after} />
+    </>
+  );
+}
+
+function Results({ data, before, after }: { data: DogData; before: Span; after: Span }) {
+  const { t } = useTranslation();
+  type Row = { key: string; name: string; result: Comparison | StoolComparison; format: (v: number, side: "before" | "after") => string; weighIns?: boolean; note?: string };
+  const rows: Row[] = data.behaviours
+    .filter((b) => !b.archived)
+    .map((b) => ({ key: b._id, name: b.name, result: compareBehaviour(data.days, b._id, before, after), format: (v: number) => t("patterns.ofThree", { avg: num(v, 1) }) }));
+  const stool = compareStool(data.days, before, after);
+  rows.push({
+    key: "stool",
+    name: t("compare.stool"),
+    result: stool,
+    format: (v, side) => t("patterns.score", { avg: num(v, 1), loose: percent((side === "before" ? stool.looseBefore : stool.looseAfter) ?? 0) }),
+  });
+  rows.push({ key: "weight", name: t("compare.weight"), result: compareWeight(data.days, before, after), format: (v) => `${num(v, 1)} kg`, weighIns: true });
+
+  // Calories have their own rules (marked days, unknowns), shared with the feeding card.
+  const intake = [before, after].map((s) => intakeBetween(data.days, s.from, s.to > data.today ? data.today : s.to, data.today));
+  const kcal = intake.map((i) => ({ avg: i.avg, n: i.days.length }));
+  const enough = kcal.every((k) => k.n >= MIN_DAYS_SIDE);
+  const delta = enough && kcal[0].avg ? (kcal[1].avg! - kcal[0].avg) / kcal[0].avg : 0;
+  rows.push({
+    key: "calories",
+    name: t("compare.calories"),
+    result: { before: kcal[0], after: kcal[1], change: !enough ? null : delta >= 0.05 ? "up" : delta <= -0.05 ? "down" : "same" },
+    format: (v) => `${num(v)} kcal`,
+    note: intake.some((i) => i.mode === "estimate" && i.days.length) ? t("compare.estimate") : undefined,
+  });
+  rows.push({ key: "walking", name: t("compare.walking"), result: compareWalking(data.days, before, after), format: (v) => `${num(v)} min` });
+
+  return (
+    <section className="card p-4">
+      <p className="text-xs text-muted">
+        {t("compare.before")}: {dayFull(before.from)} – {dayFull(before.to)}
+        <br />
+        {t("compare.after")}: {dayFull(after.from)} – {dayFull(after.to)}
+      </p>
+      <ul className="divide-y divide-line">
+        {rows.map((r) => (
+          <li key={r.key} className="py-3">
+            <p className="flex flex-wrap items-baseline justify-between gap-x-2">
+              <span className="min-w-0 break-words font-semibold">{r.name}</span>
+              <span className="text-xs font-semibold text-muted">{r.result.change ? t(`compare.${r.result.change}`) : t("compare.tooFew")}</span>
+            </p>
+            <dl className="mt-1 grid grid-cols-2 gap-2 text-sm">
+              {(["before", "after"] as const).map((side) => (
+                <div key={side} className="min-w-0 rounded-lg bg-bg px-2 py-1.5">
+                  <dt className="text-xs text-muted">{t(`compare.${side}`)}</dt>
+                  <dd className="break-words font-semibold tabular-nums">{r.result[side].avg === null ? "–" : r.format(r.result[side].avg!, side)}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-1 text-xs text-muted">
+              {t(r.weighIns ? "compare.weighIns" : "compare.counts", { before: r.result.before.n, after: r.result.after.n })}
+              {r.note && ` · ${r.note}`}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

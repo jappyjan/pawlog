@@ -13,7 +13,7 @@ import { errorMessage } from "../lib/format";
 /** Create or edit a saved meal like "Breakfast" = 120 g kibble + 1 scoop topper. */
 export function SavedMealSheet({ open, onClose, meal }: { open: boolean; onClose: () => void; meal?: Doc<"meals"> }) {
   const { t } = useTranslation();
-  const foods = useQuery(api.foods.list, open ? {} : "skip");
+  const foods = useQuery(api.foods.all, open ? {} : "skip");
   return (
     <Sheet open={open} onClose={onClose} title={meal ? t("meals.editTitle", { name: meal.name }) : t("meals.new")}>
       {open && foods !== undefined && <Form key={meal?._id ?? "new"} meal={meal} foods={foods} onDone={onClose} />}

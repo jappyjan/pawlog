@@ -11,6 +11,12 @@ import { SavedMealSheet } from "../components/SavedMealSheet";
 import { RoutineList } from "../components/RoutineList";
 import { itemText, kindMeta, unitShort, type Food } from "../lib/nutrition";
 import { useLogMeal } from "../lib/useLogMeal";
+import { useDogData } from "../lib/useDogData";
+import { useTrialCheck } from "../lib/useTrialCheck";
+import { TrialWarning } from "../components/TrialWarning";
+import { Untagged } from "../components/health/Untagged";
+import { FoodChanges } from "../components/FoodChanges";
+import { ingredientList } from "../lib/labels";
 
 /** Saved meals + the food list, managed without opening the log sheet. */
 export function FoodPage() {
@@ -19,6 +25,8 @@ export function FoodPage() {
   const meals = useQuery(api.meals.list, { dogId: dog._id });
   const foods = useQuery(api.foods.list);
   const logMeal = useLogMeal();
+  const check = useTrialCheck();
+  const data = useDogData({ days: 182 });
   const [mealSheet, setMealSheet] = useState<{ meal?: Doc<"meals"> } | null>(null);
   const [foodSheet, setFoodSheet] = useState<{ food?: Food } | null>(null);
 
@@ -36,7 +44,7 @@ export function FoodPage() {
         {meals?.length === 0 && <p className="text-sm text-muted">{t("foodPage.mealsEmpty")}</p>}
         <ul className="divide-y divide-line">
           {meals?.map((m) => (
-            <li key={m._id} className="flex items-center gap-2 py-2.5">
+            <li key={m._id} className="flex flex-wrap items-center gap-2 py-2.5">
               <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setMealSheet({ meal: m })}>
                 <span className="block truncate font-semibold">{m.name}</span>
                 <span className="block text-sm text-muted">
@@ -47,6 +55,9 @@ export function FoodPage() {
               <button type="button" className="btn-primary py-2" onClick={() => void logMeal({ name: m.name, items: m.items, kcal: m.kcal })}>
                 {t("foodPage.logNow")}
               </button>
+              <span className="basis-full empty:hidden">
+                <TrialWarning check={check(m.items)} compact />
+              </span>
             </li>
           ))}
         </ul>
@@ -57,6 +68,15 @@ export function FoodPage() {
       </section>
 
       <RoutineList type="meal" title={t("routines.feedingTitle")} empty={t("routines.feedingEmpty", { name: dog.name })} />
+
+      {data && (
+        <>
+          <div className="card p-1 empty:hidden">
+            <Untagged data={data} />
+          </div>
+          <FoodChanges data={data} />
+        </>
+      )}
 
       <section className="card p-4">
         <div className="mb-1 flex items-center justify-between gap-2">
@@ -81,6 +101,9 @@ export function FoodPage() {
                     ]
                       .filter(Boolean)
                       .join(" · ") || kindMeta(f.kind).label}
+                  </span>
+                  <span className={`block break-words text-xs ${f.ingredients === undefined ? "font-semibold text-amber-700 dark:text-amber-300" : "text-muted"}`}>
+                    {f.ingredients === undefined ? t("food.notTagged") : f.ingredients.length ? ingredientList(f.ingredients) : t("food.noneOfThese")}
                   </span>
                 </span>
                 <ChevronRight className="size-4 text-muted" />

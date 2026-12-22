@@ -27,6 +27,21 @@
   }
 }
 
+/* Paper is always light, even when the screen is dark. */
+@media print {
+  @page { size: A4; margin: 12mm; }
+  :root {
+    --color-bg: #ffffff;
+    --color-card: #ffffff;
+    --color-ink: #1a1410;
+    --color-muted: #5c534b;
+    --color-line: #d8cfc4;
+  }
+  html { color-scheme: light !important; }
+  body { min-height: 0 !important; }
+  #root > div { min-height: 0; }
+}
+
 html {
   color-scheme: light dark;
   -webkit-tap-highlight-color: transparent;

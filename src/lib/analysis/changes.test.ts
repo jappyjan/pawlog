@@ -1,10 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { overlapping, windowsAround, type ChangeEvent } from "./beforeAfter";
+import { changeEvents } from "./changes";
+import { trialComparison } from "./trialCompare";
 import { addDays, dayRange } from "./dates";
 import { indexFoods } from "./foods";
 import { medicationDays, medicationPeriods, type MedInfo } from "./meds";
 import { detectSwitches, mainFoodDays, mergeSwitches } from "./switches";
-import { ago, at, entry, food, item, meal, TODAY, TZ } from "./testkit";
+import { ago, at, build, entry, food, item, meal, note, TODAY, TZ } from "./testkit";
 import { checkItems, latestSpan, reintroSpans, substituteSpans, trialSlips, trialStep, type Trial } from "./trial";
 import type { Entry } from "./types";
 
@@ -178,4 +180,31 @@ describe("medication periods", () => {
     expect(medicationDays(p, entries, TZ, TODAY).get("gone")).toEqual(new Set([ago(9), ago(3)]));
     expect(medicationDays(periods({ ...med, startedOn: ago(2) }), [], TZ, TODAY).get("m")).toEqual(new Set([ago(2), addDays(ago(2), 1), TODAY]));
   });
+});
+
+describe("trial comparisons", () => {
+  const lick = (from: number, to: number, severity: number) => dayRange(ago(from), ago(to)).map((d) => note(d, severity));
+
+  test("compares with the baseline when there is one", () => {
+    const days = build({ behaviours: [...lick(50, 31, 2), ...lick(30, 0, 1)] });
+    expect(trialComparison(days, trial, { kind: "behaviour", id: "lick" }, TODAY)).toMatchObject({ hasBaseline: true, basis: "baseline", result: { change: "better" } });
+  });
+
+  test("states a missing baseline and falls back to the first against the latest two weeks", () => {
+    const days = build({ behaviours: [...lick(30, 17, 2), ...lick(13, 0, 0)] });
+    expect(trialComparison(days, trial, { kind: "behaviour", id: "lick" }, TODAY)).toMatchObject({ hasBaseline: false, basis: "substitute", result: { change: "better" } });
+    expect(trialComparison(build({}), trial, { kind: "stool" }, TODAY)).toEqual({ hasBaseline: false, basis: null, result: null });
+  });
+});
+
+test("changes list food switches, medication, vet visits and trials by day", () => {
+  const list = changeEvents({
+    switches: [{ source: "manual", id: "m", day: ago(20), foodName: "B", approximate: false }],
+    periods: [{ medicationId: "p", name: "Tablet", deleted: false, from: ago(30), to: ago(10), approximate: false, ongoing: false }],
+    entries: [entry("vet", ago(25), { notes: "check-up" })],
+    trials: [{ ...trial, id: "t", start: ago(40) }],
+    timeZone: TZ,
+    today: TODAY,
+  });
+  expect(list.map((c) => c.kind)).toEqual(["trialStart", "medStart", "vet", "food", "medEnd"]);
 });

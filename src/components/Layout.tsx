@@ -40,7 +40,7 @@ export function Layout() {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
-      <header className="pt-safe sticky top-0 z-30 border-b border-line/70 bg-bg/85 backdrop-blur-md">
+      <header className="pt-safe sticky top-0 z-30 print:hidden border-b border-line/70 bg-bg/85 backdrop-blur-md">
         <div className="flex items-center gap-3 px-4 py-3">
           <Link to="/dog" className="flex min-w-0 flex-1 items-center gap-3" aria-label={t("nav.profileOf", { name: dog.name })}>
             <DogAvatar url={dog.photoUrl} name={dog.name} size="size-10" />
@@ -87,11 +87,11 @@ export function Layout() {
         )}
       </header>
 
-      <main className="flex-1 px-4 pb-28 pt-4">
+      <main className="flex-1 px-4 pb-28 pt-4 print:p-0">
         <Outlet />
       </main>
 
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card/95 backdrop-blur-md">
+      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 print:hidden border-t border-line bg-card/95 backdrop-blur-md">
         <ul className="mx-auto grid max-w-2xl grid-cols-5">
           {tabs.map(({ to, label, icon: Icon }) => (
             <li key={to}>

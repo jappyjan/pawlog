@@ -1,0 +1,166 @@
+import { useState } from "react";
+import { Link } from "react-router";
+import { CalendarCheck, Plus } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { QuestionCard } from "./shared";
+import { MarkDaysSheet } from "./MarkDaysSheet";
+import { goalOf } from "./goal";
+import { useApp } from "../../lib/app";
+import type { DogData } from "../../lib/useDogData";
+import { addDays, dayRange, startOfWeek } from "../../lib/analysis/dates";
+import { feedingDay, feedingVerdict, feedingWindow, intakeBetween, treatLimit, type FeedingDay, type FeedingVerdict, type Intake } from "../../lib/analysis/feeding";
+import { mean } from "../../lib/analysis/metrics";
+import { weighDays, weightVerdict, type WeightVerdict } from "../../lib/analysis/weight";
+import { axis, tooltipStyle } from "../../lib/chart";
+import { dayShort, num, percent, signed } from "../../lib/labels";
+
+export function FeedingCard({ data, onAddMeal }: { data: DogData; onAddMeal: () => void }) {
+  const { dog } = useApp();
+  const { t } = useTranslation();
+  const [marking, setMarking] = useState(false);
+  const { days, today } = data;
+  const window = feedingWindow(days, today);
+  const intake = intakeBetween(days, window.from, window.to, today);
+  const weight = weightVerdict(weighDays(days), goalOf(dog), today);
+  const verdict = feedingVerdict({ direction: dog.goalDirection, trend: weight.trend, intake, goal: dog.kcalGoalPerDay });
+  const limit = treatLimit(dog.treatLimitPct);
+
+  return (
+    <QuestionCard question={t("feeding.q")} answer={<Answer verdict={verdict} intake={intake} weight={weight} />}>
+      {intake.avg !== null && (
+        <p className="mt-2 tabular-nums">
+          <span className="text-2xl font-extrabold">{t("feeding.perDay", { kcal: num(intake.avg) })}</span>
+          {dog.kcalGoalPerDay ? <span className="text-sm text-muted"> · {t("feeding.goalLine", { kcal: num(dog.kcalGoalPerDay) })}</span> : null}
+        </p>
+      )}
+      {intake.treatShare !== null && <p className="text-sm text-muted">{t("feeding.treatShare", { share: percent(intake.treatShare), limit: percent(limit) })}</p>}
+      <Chart data={data} />
+      <div className="mt-2 space-y-1 text-xs text-muted">
+        <p>
+          {intake.avg !== null
+            ? t(intake.mode === "marked" ? "feeding.basisMarked" : "feeding.basisEstimate", { count: intake.days.length })
+            : t("feeding.noData", { name: dog.name })}
+        </p>
+        {intake.excludedUnknown > 0 && (
+          <p>
+            {t("feeding.excluded", { count: intake.excludedUnknown })}{" "}
+            <Link to="/food" className="font-semibold text-brand">{t("feeding.fixFoods")}</Link>
+          </p>
+        )}
+        {intake.uneatenDays > 0 && <p>{t("feeding.uneaten", { count: intake.uneatenDays })}</p>}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className="btn-soft flex-1 py-2 text-sm" onClick={onAddMeal}>
+          <Plus className="size-4" /> {t("events.meal")}
+        </button>
+        <button type="button" className="btn-ghost flex-1 border border-line py-2 text-sm" onClick={() => setMarking(true)}>
+          <CalendarCheck className="size-4" /> {t("feeding.markDays")}
+        </button>
+      </div>
+      <MarkDaysSheet data={data} open={marking} onClose={() => setMarking(false)} />
+    </QuestionCard>
+  );
+}
+
+function Answer({ verdict, intake, weight }: { verdict: FeedingVerdict; intake: Intake; weight: WeightVerdict }) {
+  const { dog } = useApp();
+  const { t } = useTranslation();
+  const name = dog.name;
+  const kcal = intake.avg === null ? "" : num(Math.round(intake.avg / 10) * 10);
+  const lines: string[] = [];
+  switch (verdict.answer) {
+    case "right":
+      lines.push(
+        weight.trend === "flat"
+          ? t("feeding.rightSteady", { kcal, name })
+          : t("feeding.right", { kcal, rate: t("weightCard.rate", { grams: signed(Math.round((weight.perWeekKg! * 1000) / 10) * 10), pct: `${signed(weight.perWeekShare! * 100, 1)}%` }) }),
+      );
+      if (verdict.goalIsEstimate) lines.push(t("feeding.goalEstimate"));
+      break;
+    case "paper": {
+      const what = verdict.vsGoal
+        ? t(`feeding.${verdict.vsGoal}`)
+        : intake.mode === "estimate"
+          ? t("feeding.atLeast", { kcal })
+          : t("feeding.noKcalGoal");
+      lines.push(t("feeding.paper", { what }));
+      break;
+    }
+    case "weightOnly":
+      if (weight.trend !== "unknown")
+        lines.push(t(weight.trend === "rising" ? "feeding.weightOnlyRising" : weight.trend === "falling" ? "feeding.weightOnlyFalling" : "feeding.weightOnlyFlat", { name }));
+      lines.push(t(dog.goalDirection ? "feeding.needKcal" : "feeding.needGoal"));
+      break;
+    case "noData":
+      lines.push(t("feeding.noData", { name }));
+      if (!dog.goalDirection) lines.push(t("feeding.needGoal"));
+      break;
+    default:
+      lines.push(t(`feeding.${verdict.answer}`, { name }));
+  }
+  if (verdict.vet) lines.push(t("feeding.vet"));
+  return (
+    <>
+      {lines.map((l) => (
+        <p key={l}>{l}</p>
+      ))}
+    </>
+  );
+}
+
+/** Calories per day, averaged by week: marked days where a week has any, otherwise an estimate. */
+function Chart({ data }: { data: DogData }) {
+  const { dog } = useApp();
+  const { t } = useTranslation();
+  const { days, today } = data;
+  const first = addDays(startOfWeek(today), -11 * 7);
+  const rows = Array.from({ length: 12 }, (_, i) => {
+    const week = addDays(first, i * 7);
+    const usable = dayRange(week, addDays(week, 6))
+      .map((d) => feedingDay(days, d, today))
+      .filter((d): d is FeedingDay => d !== null && d !== "unknown");
+    const marked = usable.filter((d) => d.marked);
+    const used = marked.length ? marked : usable;
+    const meals = mean(used.map((d) => d.kcal - d.treatKcal));
+    const treats = mean(used.map((d) => d.treatKcal));
+    return { week, meals: meals === null ? null : Math.round(meals), treats: treats === null ? null : Math.round(treats), estimate: !marked.length, n: used.length };
+  });
+  if (rows.every((r) => r.n === 0)) return null;
+  const goal = dog.kcalGoalPerDay;
+
+  return (
+    <>
+      <div className="mt-3 h-40" role="img" aria-label={t("feeding.chart")}>
+        <ResponsiveContainer>
+          <BarChart data={rows} margin={{ top: 8, right: 0, bottom: 0, left: -16 }} barCategoryGap={3}>
+            <CartesianGrid vertical={false} stroke="var(--color-line)" />
+            <XAxis dataKey="week" tickFormatter={(w: string) => dayShort(w)} interval="preserveStartEnd" minTickGap={16} {...axis} />
+            <YAxis allowDecimals={false} domain={[0, (max: number) => Math.ceil(Math.max(max, goal ?? 0) / 100) * 100]} {...axis} />
+            <Tooltip {...tooltipStyle} labelFormatter={(w) => t("feeding.weekOf", { date: dayShort(String(w)) })} formatter={(v, name) => [`${num(Number(v))} kcal`, name]} />
+            {goal ? <ReferenceLine y={goal} label={{ value: t("feeding.goalLine", { kcal: num(goal) }), position: "insideTopRight", fontSize: 11, fill: "var(--color-ink)" }} stroke="var(--color-ink)" strokeDasharray="5 4" /> : null}
+            <Bar name={t("feeding.meals")} dataKey="meals" stackId="kcal" fill="#f97316" isAnimationActive={false}>
+              {rows.map((r) => (
+                <Cell key={r.week} fillOpacity={r.estimate ? 0.45 : 1} />
+              ))}
+            </Bar>
+            <Bar name={t("feeding.treats")} dataKey="treats" stackId="kcal" fill="#7c3aed" radius={[3, 3, 0, 0]} isAnimationActive={false}>
+              {rows.map((r) => (
+                <Cell key={r.week} fillOpacity={r.estimate ? 0.45 : 1} />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
+        <li className="flex items-center gap-1.5">
+          <span className="size-3 rounded-sm bg-[#f97316]" aria-hidden /> {t("feeding.meals")}
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span className="size-3 rounded-sm bg-[#7c3aed]" aria-hidden /> {t("feeding.treats")}
+        </li>
+        {rows.some((r) => r.estimate && r.n) && <li>{t("feeding.estimate")}</li>}
+      </ul>
+    </>
+  );
+}

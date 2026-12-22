@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "convex/react";
 import { Link } from "react-router";
 import { Check, NotebookPen, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { Sheet } from "./Sheet";
@@ -13,13 +14,15 @@ import { itemText } from "../lib/nutrition";
 import { useToast } from "./Toast";
 import { StoolDetails, stoolArgs, useStool } from "./StoolDetails";
 import { initialMeal, mealArgs, MealFields, type Meal } from "./MealFields";
+import { TrialWarning } from "./TrialWarning";
+import { useTrialCheck, useTrialWarningText } from "../lib/useTrialCheck";
 
 /** What the composer can log: every event type, with treats as their own choice. */
 type Kind = EventType | "treat";
 const PICKER: Kind[] = ["pee", "poop", "walk", "meal", "treat", "medication", "weight", "symptom", "vet", "note"];
 const typeOf = (k: Kind): EventType => (k === "treat" ? "meal" : k);
 const kindOf = (e: Doc<"events">): Kind => (e.type === "meal" && e.mealKind === "treat" ? "treat" : e.type);
-const kindLabel = (k: Kind, t: ReturnType<typeof useTranslation>["t"]) => (k === "treat" ? t("events.treat") : eventTypeLabel(k));
+const kindLabel = (k: Kind, t: TFunction) => (k === "treat" ? t("events.treat") : eventTypeLabel(k));
 
 /**
  * The tracking composer. Opened without a type it starts with a type picker; opened with
@@ -45,7 +48,7 @@ export function EventSheet({
   const { dog } = useApp();
   const { t } = useTranslation();
   const last = useQuery(api.events.lastMeal, open ? { dogId: dog._id } : "skip");
-  const foods = useQuery(api.foods.list, open ? {} : "skip");
+  const foods = useQuery(api.foods.all, open ? {} : "skip");
   const [picked, setPicked] = useState<Kind | null>(null);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
@@ -161,7 +164,7 @@ function EventForm({ kind, event, past, onDone, meal0 }: { kind: Kind; event?: D
   const remove = useMutation(api.events.remove);
   const meds = useQuery(api.medications.list, kind === "medication" ? { dogId: dog._id } : "skip");
   const savedMeals = useQuery(api.meals.list, kind === "meal" && !event ? { dogId: dog._id } : "skip");
-  const foods = useQuery(api.foods.list);
+  const foods = useQuery(api.foods.all);
   const type = typeOf(kind);
 
   const [when, setWhen] = useState<When>(() =>
@@ -183,9 +186,12 @@ function EventForm({ kind, event, past, onDone, meal0 }: { kind: Kind; event?: D
     return Number.isFinite(n) ? n : undefined;
   };
 
-  const done = (id: Id<"events">, what: string) => {
+  const check = useTrialCheck();
+  const warningText = useTrialWarningText();
+  const done = (id: Id<"events">, what: string, warning?: string) => {
     toast({
-      text: t("log.logged", { what }),
+      text: [t("log.logged", { what }), warning].filter(Boolean).join("\n"),
+      long: !!warning,
       actions: [{ label: t("common.undo"), run: () => void remove({ eventId: id }) }],
     });
     navigator.vibrate?.(15);
@@ -225,7 +231,8 @@ function EventForm({ kind, event, past, onDone, meal0 }: { kind: Kind; event?: D
             onDone();
           } else {
             const id = await log({ dogId: dog._id, type, ...fields });
-            done(id, kindLabel(kind, t));
+            const items = type === "meal" ? mealArgs(meal, foods).items : [];
+            done(id, kindLabel(kind, t), type === "meal" ? warningText(check(items, fields.at)) : undefined);
           }
         } catch (err) {
           toast({ text: errorMessage(err), error: true });
@@ -320,7 +327,7 @@ function EventForm({ kind, event, past, onDone, meal0 }: { kind: Kind; event?: D
                   setBusy(true);
                   try {
                     const id = await log({ dogId: dog._id, type: "meal", mealKind: "meal", mealName: m.name, items: m.items, at });
-                    done(id, m.name);
+                    done(id, m.name, warningText(check(m.items, at)));
                   } catch (err) {
                     toast({ text: errorMessage(err), error: true });
                     setBusy(false);
@@ -334,6 +341,7 @@ function EventForm({ kind, event, past, onDone, meal0 }: { kind: Kind; event?: D
                     {m.items.map(itemText).join(" + ")}
                     {m.kcal ? ` · ${m.kcal} kcal` : ""}
                   </span>
+                  <TrialWarning check={check(m.items, whenAt(when))} compact />
                 </span>
                 <span className="btn-primary pointer-events-none px-3 py-1.5 text-sm">{t("foodPage.logNow")}</span>
               </button>
@@ -349,7 +357,7 @@ function EventForm({ kind, event, past, onDone, meal0 }: { kind: Kind; event?: D
           </div>
         ) : (
           <>
-            <MealFields value={meal} onChange={setMeal} dogFood={dog.food} />
+            <MealFields value={meal} onChange={setMeal} dogFood={dog.food} at={whenAt(when)} />
             {event?.amount && <p className="text-sm text-muted">{t("log.earlierNote")}: {event.amount}</p>}
           </>
         ))}
