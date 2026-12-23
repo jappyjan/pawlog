@@ -76,7 +76,11 @@ export function askedDay({ day, timezone }: AskedDay, now: number): "today" | "y
 export const answerAt = (q: AskedDay, now: number) => (askedDay(q, now) === "today" ? now : q.at);
 
 const MAX_NAME = 60;
-const crop = (name: string) => (name.length > MAX_NAME ? `${name.slice(0, MAX_NAME - 1).trimEnd()}…` : name);
+/** By character: half an emoji is no valid text, and Convex refuses it. */
+const crop = (name: string) => {
+  const chars = [...name];
+  return chars.length > MAX_NAME ? `${chars.slice(0, MAX_NAME - 1).join("").trimEnd()}…` : name;
+};
 /** English writes "paw licking" within a sentence; German nouns keep their capital, and so does "BARF". */
 const within = (name: string) => (/^\p{Lu}\p{Ll}/u.test(name) ? name[0].toLowerCase() + name.slice(1) : name);
 const list = (names: string[], and: string) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} ${and} ${names.at(-1)}` : names[0]);

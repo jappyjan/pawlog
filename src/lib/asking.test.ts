@@ -112,6 +112,15 @@ test("a question is open until the end of the next day, and answers count for it
   expect(askedDay({ ...q, day: "2026-12-31" }, at("2027-01-01T10:00:00+01:00"))).toBe("yesterday");
 });
 
+test("names keep their capitals where they need them, and are cut between characters", () => {
+  expect(questionText(["BARF"]).en).toBe("How was BARF today?");
+  expect(questionText(["Übermäßiges Lecken"]).en).toBe("How was übermäßiges Lecken today?");
+  expect(questionText(["x".repeat(60)]).de).toBe(`Wie war ${"x".repeat(60)} heute?`);
+  expect(questionText(["x".repeat(61)]).de).toBe(`Wie war ${"x".repeat(59)}… heute?`);
+  const cut = questionText(["x".repeat(58) + "🐶 at night"]);
+  expect(cut.en).toBe(`How was ${"x".repeat(58)}🐶… today?`);
+});
+
 test("the notification reads well for one, two and three behaviours", () => {
   expect(questionText(["Paw licking"])).toEqual({ en: "How was paw licking today?", de: "Wie war Paw licking heute?" });
   expect(questionText(["Pfoten lecken"]).de).toBe("Wie war Pfoten lecken heute?");
