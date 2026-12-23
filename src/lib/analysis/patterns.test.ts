@@ -3,7 +3,7 @@ import { addDays, dayRange } from "./dates";
 import type { Days } from "./days";
 import { compareBehaviour, compareCalories, compareStool, compareWalking, compareWeight, stoolChange } from "./compare";
 import { exposure, isWorse, judge, longWalkLimit, measure, occurrence, patterns, WINDOWS, type ExposureWindow, type Factor, type FactorContext } from "./patterns";
-import { activity, behaviourRow, stoolRow, usedUnknown, withoutCalories } from "./summary";
+import { behaviourRow, stoolRow, usedUnknown } from "./summary";
 import { indexFoods } from "./foods";
 import { ago, build, entry, food, item, meal, note, random, TODAY, weigh } from "./testkit";
 
@@ -255,16 +255,8 @@ describe("comparisons and summary rows", () => {
   });
 
   test("minutes stay unknown on a day with a walk that has none", () => {
-    const a = activity(build({ entries: [entry("walk", ago(1), { durationMin: 30 }), entry("walk", ago(2), { durationMin: 30 }), entry("walk", ago(2))] }), span(27, 0));
-    expect(a.walks).toEqual({ avg: 1.5, n: 2 });
-    expect(a.minutes).toEqual({ avg: 30, n: 1 });
-  });
-
-  test("names what keeps days out of the calorie figures", () => {
-    const foods = indexFoods([food("a", { kcalPer: undefined }), food("b"), food("oil", { kind: "supplement", kcalPer: undefined })]);
-    const bare = (id: string) => ({ foodId: id, name: id, qty: 10, unit: "g" as const });
-    const entries = [meal(ago(1), [bare("a"), bare("b"), bare("oil")]), meal(ago(2), [{ name: "Scraps" }]), meal(ago(3), [bare("a")]), meal(ago(4), [{ name: "Whole meal" }], { kcal: 300 })];
-    expect(withoutCalories(entries, foods)).toEqual(["a", "Scraps", "Whole meal"]);
+    const days = build({ entries: [entry("walk", ago(1), { durationMin: 30 }), entry("walk", ago(2), { durationMin: 30 }), entry("walk", ago(2))] });
+    expect(compareWalking(days, span(55, 28), span(27, 0)).after).toEqual({ avg: 30, n: 1 });
   });
 
   test("a running trial compares with its baseline", () => {

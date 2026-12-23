@@ -1,72 +1,147 @@
-import { useState } from "react";
-import { Link } from "react-router";
-import { ChevronRight } from "lucide-react";
+import type { ReactNode } from "react";
+import { FlaskConical, Pill, Plus, Stethoscope, Utensils } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
+import { More, NumberCard, ReactionCard, StatusMark, WideCard } from "../components/health/cards";
+import { Mini, StoolStrip } from "../components/health/charts";
+import { goalOf, rangeText } from "../components/health/goal";
+import { LINK_DAYS } from "../lib/analysis/links";
+import type { Status } from "../lib/analysis/summary";
+import { behaviourAnswer, overall, trainingAnswer, watchFirst, type TopicFacts, type TopicKind } from "../lib/analysis/topics";
 import { useApp } from "../lib/app";
+import { reactionText, topicText, weightQuestion } from "../lib/topicText";
 import { useDogData } from "../lib/useDogData";
-import { EventSheet } from "../components/EventSheet";
-import { FoodChanges } from "../components/FoodChanges";
-import { SummaryCard } from "../components/health/SummaryCard";
-import { WeightCard } from "../components/health/WeightCard";
-import { FeedingCard } from "../components/health/FeedingCard";
-import { AgreeCard } from "../components/health/AgreeCard";
-import { ActivityCard } from "../components/health/ActivityCard";
-import { MedsCard } from "../components/health/MedsCard";
-import { VetCard } from "../components/health/VetCard";
-import type { EventType } from "../lib/events";
+import { useTopics, type Topics } from "../lib/useTopics";
+import { useTracked } from "../lib/useTracked";
 
+/** The questions one has about a dog, each answered in a sentence and backed by cards that open their topic. */
 export function Health() {
-  const { dog } = useApp();
   const { t } = useTranslation();
-  const data = useDogData({ days: 182 }, { baseline: true });
-  const [sheet, setSheet] = useState<EventType | null>(null);
-
-  const links = [
-    { to: "/timeline", icon: "📈", title: t("links.timeline"), sub: t("links.timelineSub") },
-    { to: "/compare", icon: "↔️", title: t("links.compare"), sub: t("links.compareSub") },
-    { to: "/patterns", icon: "🔎", title: t("links.patterns"), sub: t("links.patternsSub") },
-    { to: "/history?view=calendar", icon: "🗓️", title: t("links.calendar"), sub: t("links.calendarSub") },
-    { to: "/vet-summary", icon: "🩺", title: t("links.vet"), sub: t("links.vetSub") },
-    { to: "/food", icon: "🍽️", title: t("links.food"), sub: undefined },
-    { to: "/training", icon: "🎓", title: t("training.title"), sub: t("training.linkSub", { name: dog.name }) },
-    { to: "/behaviours", icon: "🐾", title: t("behaviours.title"), sub: t("behaviours.linkSub", { name: dog.name }) },
-  ];
-
+  const data = useDogData({ days: LINK_DAYS }, { baseline: true });
+  const stats = useTopics(data, useTracked());
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <h1 className="text-2xl font-extrabold">{t("nav.health")}</h1>
-
       {/* Nothing is judged before the whole range has arrived. */}
-      {data ? (
+      {stats ? (
         <>
-          <SummaryCard data={data} />
-          <WeightCard data={data} onWeighIn={() => setSheet("weight")} />
-          <FeedingCard data={data} onAddMeal={() => setSheet("meal")} />
-          <AgreeCard data={data} />
-          <FoodChanges data={data} />
-          <ActivityCard data={data} />
+          <Report stats={stats} />
+          <Manage />
         </>
       ) : (
         <p className="card p-4 text-sm text-muted" role="status">{t("common.loading")}</p>
       )}
+    </div>
+  );
+}
 
-      <nav className="card divide-y divide-line">
-        {links.map((l) => (
-          <Link key={l.to} to={l.to} className="flex items-center gap-3 p-4">
-            <span className="text-2xl" aria-hidden>{l.icon}</span>
-            <span className="min-w-0 flex-1">
-              <span className="block break-words font-bold">{l.title}</span>
-              {l.sub && <span className="block break-words text-sm text-muted">{l.sub}</span>}
-            </span>
-            <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+function Report({ stats }: { stats: Topics }) {
+  const { dog } = useApp();
+  const { t } = useTranslation();
+  const { data, topics, suspect, trial, compared } = stats;
+  const of = <K extends TopicKind>(kind: K) => topics.filter((x): x is Extract<TopicFacts, { kind: K }> => x.kind === kind);
+  const [[stool], [weight], [food], [walking], behaviours, commands] = [of("stool"), of("weight"), of("food"), of("walking"), of("behaviour"), of("training")];
+  const say = (topic: TopicFacts) => topicText(topic, dog.name);
+
+  const behaviour = behaviourAnswer(behaviours);
+  const training = trainingAnswer(commands);
+  const { q, yes } = weightQuestion(weight, dog.goalDirection, dog.name);
+  // Food and walks are what moves the weight, so they share its question and only speak up when something is off.
+  const off = [food, walking].filter((x) => x.status === "watch");
+  const before = say(stool).before;
+  const goal = rangeText(goalOf(dog));
+
+  const parts: { id: string; q: string; a: string; status: Status | null; cards: ReactNode }[] = [
+    {
+      id: "behaviour",
+      q: t("health.q.behaviour"),
+      a: t(`health.behaviour.${behaviour.answer}`),
+      status: behaviour.status,
+      cards: behaviours.length ? (
+        cardsOf(stats, behaviours)
+      ) : (
+        <Link to="/behaviours" className="col-span-full flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-dashed border-line text-sm font-semibold text-brand-ink">
+          <Plus className="size-4" aria-hidden /> {t("health.watchSomething")}
+        </Link>
+      ),
+    },
+    {
+      id: "reaction",
+      q: t("health.q.reaction", { name: dog.name }),
+      a: reactionText(stats, data),
+      status: suspect ? null : compared.length ? "ok" : "noData",
+      cards: suspect || trial ? <ReactionCard stats={stats} /> : <span className="col-span-full"><More to="/health/reaction">{t("connections.all")}</More></span>,
+    },
+    {
+      id: "stool",
+      q: t("health.q.stool"),
+      a: say(stool).verdict,
+      status: stool.status,
+      cards: <WideCard topic={stool} note={before && t("topics.was", { before })}><StoolStrip data={data} small /></WideCard>,
+    },
+    {
+      id: "weight",
+      q,
+      a: [yes.trim(), say(weight).verdict, ...off.map((x) => say(x).verdict)].filter(Boolean).join(" "),
+      status: off.length ? "watch" : weight.status,
+      cards: (
+        <>
+          <WideCard topic={weight}>
+            <Mini stats={stats} topic={weight} className="h-16" />
+            {goal && <span className="mt-1.5 flex items-center gap-1.5 text-xs text-muted"><span className="size-2.5 shrink-0 rounded-sm bg-emerald-500/30" aria-hidden />{t("topics.goal", { goal })}</span>}
+          </WideCard>
+          <NumberCard stats={stats} topic={food} />
+          <NumberCard stats={stats} topic={walking} />
+        </>
+      ),
+    },
+  ];
+  if (commands.length) parts.push({ id: "training", q: t("health.q.training", { name: dog.name }), a: t(`health.training.${training.answer}`), status: training.status, cards: cardsOf(stats, commands) });
+
+  // Practised commands say nothing about how the dog is doing.
+  const state = overall(topics.filter((x) => x.kind !== "training"));
+  return (
+    <>
+      {state !== "watch" && <p className="text-sm text-muted">{t(state === "ok" ? "health.good" : "summary.noData", { name: dog.name })}</p>}
+      {watchFirst(parts, (p) => p.status === "watch").map(({ id, q, a, status, cards }) => (
+        <section key={id} className="space-y-2.5 pt-1" aria-labelledby={`q-${id}`}>
+          <div>
+            <div className="flex items-start justify-between gap-2 max-[17rem]:flex-wrap">
+              <h2 id={`q-${id}`} className="min-w-0 break-words text-sm font-semibold text-muted">{q}</h2>
+              {status && <StatusMark status={status} words={status === "watch"} />}
+            </div>
+            <p className="text-balance break-words text-lg font-bold leading-snug">{a}</p>
+          </div>
+          <div className="grid grid-cols-2 gap-2 max-[17rem]:grid-cols-1">{cards}</div>
+        </section>
+      ))}
+    </>
+  );
+}
+
+/** Two cards a row; one left over takes the whole row. */
+const cardsOf = (stats: Topics, topics: TopicFacts[]) => topics.map((x, i) => <NumberCard key={x.id} stats={stats} topic={x} wide={topics.length % 2 === 1 && i === topics.length - 1} />);
+
+/** Things to look after rather than to read, always in the same place. */
+function Manage() {
+  const { t } = useTranslation();
+  const jobs = [
+    { to: "/health/meds", icon: Pill, tint: "bg-violet-500/15 text-violet-700 dark:text-violet-300", name: t("meds.title") },
+    { to: "/health/vet", icon: Stethoscope, tint: "bg-rose-500/15 text-rose-700 dark:text-rose-300", name: t("health.vet") },
+    { to: "/food", icon: Utensils, tint: "bg-orange-500/15 text-orange-700 dark:text-orange-300", name: t("health.foodList") },
+    { to: "/trial", icon: FlaskConical, tint: "bg-teal-500/15 text-teal-700 dark:text-teal-300", name: t("trial.title") },
+  ];
+  return (
+    <nav className="space-y-2 pt-1" aria-label={t("health.manage")}>
+      <h2 className="text-sm font-bold text-muted">{t("health.manage")}</h2>
+      <div className="grid grid-cols-2 gap-2 max-[17rem]:grid-cols-1">
+        {jobs.map(({ to, icon: Icon, tint, name }) => (
+          <Link key={to} to={to} className="card flex min-w-0 items-center gap-2 p-2 font-semibold">
+            <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${tint}`} aria-hidden><Icon className="size-4.5" /></span>
+            <span className="min-w-0 hyphens-auto break-words text-[13px] leading-tight min-[360px]:text-sm">{name}</span>
           </Link>
         ))}
-      </nav>
-
-      <MedsCard />
-      <VetCard onLog={() => setSheet("vet")} />
-
-      <EventSheet open={sheet !== null} onClose={() => setSheet(null)} initialType={sheet ?? undefined} />
-    </div>
+      </div>
+    </nav>
   );
 }

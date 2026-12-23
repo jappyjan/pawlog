@@ -119,6 +119,9 @@ export const goalDirection = v.union(v.literal("lose"), v.literal("gain"), v.lit
 export const trialMode = v.union(v.literal("only"), v.literal("avoid"));
 export const trialConclusion = v.union(v.literal("cameBack"), v.literal("noChange"), v.literal("unclear"));
 
+/** Days between two questions about the behaviours; 0 = never ask. */
+export const askEvery = v.union(v.literal(0), v.literal(1), v.literal(2), v.literal(3));
+
 /** Push text in every supported language; each recipient gets theirs. */
 export const localized = v.object({ en: v.string(), de: v.string() });
 
@@ -127,6 +130,7 @@ export default defineSchema({
     name: v.optional(v.string()),
     username: v.optional(v.string()),
     notifyActivity: v.optional(v.boolean()),
+    notifyQuestions: v.optional(v.boolean()), // pushes asking about behaviours; unset = on
     locale: v.optional(v.union(v.literal("en"), v.literal("de"))),
   }),
 
@@ -168,6 +172,7 @@ export default defineSchema({
     goalWeightMaxKg: v.optional(v.number()),
     treatLimitPct: v.optional(v.number()), // share of calories, default 10
     measurements: v.optional(dogMeasurements),
+    ask: v.optional(v.object({ every: askEvery, time: v.string() })), // when to ask about behaviours; unset = DEFAULT_ASK
     // Live walk shared between household members
     walkStartedAt: v.optional(v.number()),
     walkStartedBy: v.optional(v.id("users")),
@@ -281,6 +286,18 @@ export default defineSchema({
   })
     .index("by_dog_at", ["dogId", "at"])
     .index("by_behaviour_at", ["behaviourId", "at"]),
+
+  // The latest question about a dog's behaviours; the next one replaces it. Answers are behaviourLogs.
+  behaviourQuestions: defineTable({
+    householdId: v.id("households"),
+    dogId: v.id("dogs"),
+    day: v.string(), // YYYY-MM-DD it is about, in `timezone`
+    at: v.number(), // when it was asked
+    timezone: v.string(), // the household's at that time
+    behaviourIds: v.array(v.id("behaviours")),
+    askedOn: v.array(v.object({ behaviourId: v.id("behaviours"), day: v.string() })), // when each was last asked about, longest ago first, so they take turns
+    unsure: v.array(v.object({ userId: v.id("users"), behaviourId: v.id("behaviours") })), // who said "don't know" to what
+  }).index("by_dog", ["dogId"]),
 
   medications: defineTable({
     householdId: v.id("households"),

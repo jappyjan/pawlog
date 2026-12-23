@@ -38,6 +38,9 @@ export function trialStep(t: Trial, today: Day): TrialStep {
   return { step: "trial", week: Math.floor(Math.max(0, diffDays(t.start, day)) / 7) + 1, weeks: t.weeks };
 }
 
+/** How much of the planned weeks is over; all of it once something is given again. */
+export const trialShare = (t: Trial, today: Day) => (trialStep(t, today).step === "reintro" ? 1 : Math.max(0, Math.min(1, (diffDays(t.start, today) + 1) / (t.weeks * 7))));
+
 export type FoodCheck = {
   /** Items with an ingredient the trial does not allow. */
   breaks: { name: string; ingredients: string[] }[];

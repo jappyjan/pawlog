@@ -1,6 +1,6 @@
 import { dayOf, type Day } from "./dates";
 import { foodKey, indexFoods, mealCalories, resolveItem, type FoodIndex } from "./foods";
-import { isIdealScore, isLooseScore, stoolScoreOf, stoolWarning } from "./stool";
+import { isLooseScore, stoolScoreOf, stoolWarning } from "./stool";
 import type { BehaviourEntry, Entry, FoodInfo, Mark } from "./types";
 
 export type DayFood = {
@@ -10,8 +10,6 @@ export type DayFood = {
   kcal: number;
   treatKcal: number;
   unknownKcal: boolean;
-  /** Something was left partly or fully uneaten. */
-  uneaten: boolean;
   /** Food keys eaten (refused meals excluded). */
   foods: Set<string>;
   /** Ingredients eaten (refused meals excluded). */
@@ -24,7 +22,7 @@ export type DayData = {
   day: Day;
   entries: number;
   behaviour: Map<string, number>;
-  stool?: { sum: number; n: number; loose: boolean; ideal: number };
+  stool?: { sum: number; n: number; loose: boolean };
   poops: number;
   pees: number;
   warnings: number;
@@ -74,11 +72,10 @@ export function buildDays({ entries, behaviours, foods, marks, timeZone, today }
       d.poops++;
       const score = stoolScoreOf(e);
       if (score !== undefined) {
-        d.stool ??= { sum: 0, n: 0, loose: false, ideal: 0 };
+        d.stool ??= { sum: 0, n: 0, loose: false };
         d.stool.sum += score;
         d.stool.n++;
         d.stool.loose ||= isLooseScore(score);
-        if (isIdealScore(score)) d.stool.ideal++;
       }
       if (stoolWarning(e)) d.warnings++;
     }
@@ -109,7 +106,6 @@ function addMeal(d: DayData, e: Entry, index: FoodIndex) {
     kcal: 0,
     treatKcal: 0,
     unknownKcal: false,
-    uneaten: false,
     foods: new Set<string>(),
     ingredients: new Set<string>(),
     known: true,
@@ -119,7 +115,6 @@ function addMeal(d: DayData, e: Entry, index: FoodIndex) {
   f.kcal += c.total;
   f.treatKcal += c.treats;
   f.unknownKcal ||= c.unknown;
-  if (e.appetite && e.appetite !== "all") f.uneaten = true;
   if (!e.items?.length) f.known = false;
   for (const item of e.items ?? []) {
     const food = resolveItem(item, index);

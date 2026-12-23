@@ -10,7 +10,7 @@ export function LanguageSwitch({ className = "" }: { className?: string }) {
     <label className={`inline-flex items-center gap-2 text-sm ${className}`}>
       <span className="text-muted">🌐 {t("settings.language")}</span>
       <select
-        className="input w-auto py-1.5"
+        className="input w-auto min-w-0 py-1.5"
         value={choice}
         onChange={(e) => {
           const v = e.target.value as Lang | "auto";

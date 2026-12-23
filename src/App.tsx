@@ -19,6 +19,7 @@ import { SettingsPage } from "./pages/Settings";
 import { FoodPage } from "./pages/Food";
 
 const Health = lazy(() => import("./pages/Health").then((m) => ({ default: m.Health })));
+const HealthTopic = lazy(() => import("./pages/HealthTopic").then((m) => ({ default: m.HealthTopic })));
 const Behaviours = lazy(() => import("./pages/Behaviours").then((m) => ({ default: m.Behaviours })));
 const Training = lazy(() => import("./pages/Training").then((m) => ({ default: m.Training })));
 const Timeline = lazy(() => import("./pages/Timeline").then((m) => ({ default: m.TimelinePage })));
@@ -70,6 +71,7 @@ function SignedIn() {
           <Route index element={<Today />} />
           <Route path="history" element={<History />} />
           <Route path="health" element={<Suspense fallback={<p className="text-muted">{t("common.loading")}</p>}><Health /></Suspense>} />
+          <Route path="health/:id" element={<Suspense fallback={<p className="text-muted">{t("common.loading")}</p>}><HealthTopic /></Suspense>} />
           <Route path="training" element={<Suspense fallback={<p className="text-muted">{t("common.loading")}</p>}><Training /></Suspense>} />
           <Route path="behaviours" element={<Suspense fallback={<p className="text-muted">{t("common.loading")}</p>}><Behaviours /></Suspense>} />
           {Object.entries({ timeline: <Timeline />, compare: <Compare />, patterns: <Patterns />, trial: <Trial />, "vet-summary": <VetSummary /> }).map(([path, page]) => (

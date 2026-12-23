@@ -53,6 +53,7 @@ export function SettingsPage() {
   const removeMember = useMutation(api.households.removeMember);
   const leave = useMutation(api.households.leave);
   const setActivity = useMutation(api.notify.setActivityNotifications);
+  const setQuestions = useMutation(api.notify.setQuestionNotifications);
   const changePassword = useMutation(api.auth.changePassword);
   const toast = useToast();
   const { t } = useTranslation();
@@ -118,7 +119,7 @@ export function SettingsPage() {
         <div className="rounded-xl bg-bg p-4 text-center">
           <p className="text-sm text-muted">{t("settings.inviteHint")}</p>
           <p className="my-2 font-mono text-3xl font-extrabold tracking-[0.25em]">{household.inviteCode}</p>
-          <div className="flex justify-center gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
             <button type="button" className="chip" onClick={() => void navigator.clipboard.writeText(household.inviteCode).then(() => toast({ text: t("common.copied") }))}>
               <Copy className="size-4" /> {t("common.copy")}
             </button>
@@ -172,6 +173,13 @@ export function SettingsPage() {
             <span className="text-muted">{t("settings.activitySub")}</span>
           </span>
           <input type="checkbox" className="size-6 accent-brand" checked={!!me.notifyActivity} onChange={(e) => void setActivity({ enabled: e.target.checked })} />
+        </label>
+        <label className="card flex items-center gap-3 p-4">
+          <span className="min-w-0 flex-1 text-sm">
+            <span className="block hyphens-auto break-words font-semibold">{t("settings.questions")}</span>
+            <span className="text-muted">{t("settings.questionsSub")}</span>
+          </span>
+          <input type="checkbox" className="size-6 accent-brand" checked={me.notifyQuestions !== false} onChange={(e) => void setQuestions({ enabled: e.target.checked })} />
         </label>
       </section>
 

@@ -15,6 +15,7 @@ import { itemText, stoolScoreOf } from "./nutrition";
 import i18n from "../i18n";
 
 const t = i18n.t.bind(i18n);
+const num = (n: number) => n.toLocaleString(i18n.language, { maximumFractionDigits: 2 });
 
 export type EventType = Doc<"events">["type"];
 
@@ -61,7 +62,7 @@ export function describe(e: Doc<"events">, medName?: (id: string) => string | un
   const parts: string[] = [];
   if (e.type === "walk") {
     if (e.durationMin) parts.push(`${e.durationMin} min`);
-    if (e.distanceKm) parts.push(`${e.distanceKm} km`);
+    if (e.distanceKm) parts.push(`${num(e.distanceKm)} km`);
     if (e.pee) parts.push(`💧 ${t("events.pee").toLowerCase()}`);
     if (e.poop) {
       const st = stoolText(e);
@@ -75,7 +76,7 @@ export function describe(e: Doc<"events">, medName?: (id: string) => string | un
     if (e.kcal) parts.push(`${e.kcal} kcal`);
     if (e.appetite && e.appetite !== "all") parts.push(t(`meal.appetite.${e.appetite}`).toLowerCase());
   }
-  if (e.type === "weight" && e.weightKg) parts.push(`${e.weightKg} kg`);
+  if (e.type === "weight" && e.weightKg) parts.push(`${num(e.weightKg)} kg`);
   if (e.type === "medication" && e.medicationId) parts.push(medName?.(e.medicationId) ?? "");
   if (e.amount) parts.push(e.amount);
   return parts.filter(Boolean).join(" · ");

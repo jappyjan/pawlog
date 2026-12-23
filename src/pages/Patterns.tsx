@@ -21,7 +21,7 @@ export function PatternsPage() {
   const data = useDogData({ days: DAYS });
   return (
     <div className="space-y-4">
-      <PageHeader title={t("patterns.title")} back="/health" />
+      <PageHeader title={t("patterns.title")} back="/health/reaction" />
       <p className="text-sm text-muted">{t("patterns.intro")}</p>
       {data ? <Results data={data} /> : <p className="card p-4 text-sm text-muted" role="status">{t("common.loading")}</p>}
     </div>
@@ -124,7 +124,7 @@ function Row({ row, label, change }: { row: PatternRow; label: string; change?: 
         {row.factor.kind === "medication" && notable && <p>{t("agree.med")}</p>}
       </div>
       {row.verdict === "fewPeriods" && (
-        <Link to={compareLink(change)} className="mt-1 inline-block text-sm font-semibold text-brand">{t("patterns.beforeAfter")}</Link>
+        <Link to={compareLink(change)} state={{ from: "/patterns" }} className="mt-1 inline-block text-sm font-semibold text-brand">{t("patterns.beforeAfter")}</Link>
       )}
     </li>
   );

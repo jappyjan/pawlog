@@ -1,13 +1,19 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import { clean, requireDog } from "./lib";
+import { bounded, checkAt, clean, MAX_LOGS, oldestFirst, requireDog } from "./lib";
 import { trainingResult } from "./schema";
 
-/** All commands of a dog plus every logged try (oldest first); stats are computed on the client. */
+/** So many of the latest tries of a command are shown where it is logged. */
+const RECENT_TRIES = 5;
+
+/**
+ * All commands of a dog plus every logged try (oldest first); stats are computed on the client.
+ * With `since` only the tries from then on, and the latest few of every active command.
+ */
 export const list = query({
-  args: { dogId: v.id("dogs") },
-  handler: async (ctx, { dogId }) => {
+  args: { dogId: v.id("dogs"), since: v.optional(v.number()) },
+  handler: async (ctx, { dogId, since }) => {
     await requireDog(ctx, dogId);
     const commands = await ctx.db
       .query("trainingCommands")
@@ -15,9 +21,20 @@ export const list = query({
       .collect();
     const logs = await ctx.db
       .query("trainingLogs")
-      .withIndex("by_dog_at", (q) => q.eq("dogId", dogId))
-      .collect();
-    return { commands, logs };
+      .withIndex("by_dog_at", (q) => (since === undefined ? q.eq("dogId", dogId) : q.eq("dogId", dogId).gte("at", since)))
+      .order("desc")
+      .take(MAX_LOGS);
+    if (since !== undefined)
+      for (const { _id, archived } of commands)
+        if (!archived)
+          logs.push(
+            ...(await ctx.db
+              .query("trainingLogs")
+              .withIndex("by_command_at", (q) => q.eq("commandId", _id))
+              .order("desc")
+              .take(RECENT_TRIES)),
+          );
+    return { commands, logs: oldestFirst(logs) };
   },
 });
 
@@ -75,19 +92,19 @@ export const remove = mutation({
   },
 });
 
-/** Log one try of a command. */
+/** Log one try of a command; `at` defaults to now and may be in the past. */
 export const log = mutation({
-  args: { commandId: v.id("trainingCommands"), result: trainingResult, notes: v.optional(v.string()) },
-  handler: async (ctx, { commandId, result, notes }) => {
+  args: { commandId: v.id("trainingCommands"), result: trainingResult, at: v.optional(v.number()), notes: v.optional(v.string()) },
+  handler: async (ctx, { commandId, result, at, notes }) => {
     const { command, userId } = await own(ctx, commandId);
     return await ctx.db.insert("trainingLogs", {
       householdId: command.householdId,
       dogId: command.dogId,
       commandId,
-      at: Date.now(),
+      at: at === undefined ? Date.now() : checkAt(at),
       byUserId: userId,
       result,
-      notes: notes?.trim() || undefined,
+      notes: bounded(notes, 1000),
     });
   },
 });

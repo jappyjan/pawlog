@@ -1,4 +1,4 @@
-import { IDEAL_STOOL, LOOSE_SCORE, WARNING_SCORE } from "./thresholds";
+import { LOOSE_SCORE, WARNING_SCORE } from "./thresholds";
 
 export type StoolLike = {
   stoolScore?: number;
@@ -14,16 +14,24 @@ export function stoolScoreOf(e: StoolLike): number | undefined {
   return e.stoolScore ?? (e.poopQuality ? LEGACY_QUALITY[e.poopQuality] : undefined);
 }
 
-/** Things worth a vet's attention: very loose, black, red, blood or worms. */
-export function stoolWarning(e: StoolLike): boolean {
-  const s = stoolScoreOf(e);
-  return (
-    (s !== undefined && s >= WARNING_SCORE) ||
-    e.stoolColor === "black" ||
-    e.stoolColor === "red" ||
-    !!e.stoolFlags?.some((f) => f === "blood" || f === "worms")
-  );
+export type StoolReason = "blood" | "worms" | "black" | "red" | "veryLoose";
+/** Things worth a vet's attention, the most serious one first. */
+const WARNINGS: { reason: StoolReason; test: (e: StoolLike) => boolean }[] = [
+  { reason: "blood", test: (e) => !!e.stoolFlags?.includes("blood") },
+  { reason: "worms", test: (e) => !!e.stoolFlags?.includes("worms") },
+  { reason: "black", test: (e) => e.stoolColor === "black" },
+  { reason: "red", test: (e) => e.stoolColor === "red" },
+  { reason: "veryLoose", test: (e) => (stoolScoreOf(e) ?? 0) >= WARNING_SCORE },
+];
+export const stoolWarning = (e: StoolLike) => WARNINGS.some((w) => w.test(e));
+
+/** The most serious warning sign in a list, and the entries that show it. */
+export function worstWarning<T extends StoolLike>(list: T[]): { reason: StoolReason; hits: T[] } | null {
+  for (const { reason, test } of WARNINGS) {
+    const hits = list.filter(test);
+    if (hits.length) return { reason, hits };
+  }
+  return null;
 }
 
 export const isLooseScore = (s: number) => s >= LOOSE_SCORE;
-export const isIdealScore = (s: number) => s >= IDEAL_STOOL[0] && s <= IDEAL_STOOL[1];

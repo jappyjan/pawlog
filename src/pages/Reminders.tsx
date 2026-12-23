@@ -10,6 +10,7 @@ import { useNow } from "../lib/useNow";
 import { dayLabel, errorMessage, fmt, fromLocalInput, time, toLocalInput, tz } from "../lib/format";
 import { Sheet } from "../components/Sheet";
 import { useToast } from "../components/Toast";
+import { AskCard } from "../components/AskSetting";
 import { PushCard } from "../components/PushCard";
 import { RoutineList } from "../components/RoutineList";
 import { useTranslation } from "react-i18next";
@@ -63,6 +64,8 @@ export function Reminders() {
       <PushCard compact />
 
       <RoutineList title={t("routines.title")} empty={t("routines.empty", { name: dog.name })} pushHint={false} />
+
+      <AskCard key={dog._id} />
 
       {reminders?.length === 0 && (
         <section className="card p-4">

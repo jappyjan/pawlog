@@ -4,7 +4,7 @@ import { mean } from "./metrics";
 import { DEFAULT_TREAT_LIMIT_PCT, MIN_DAYS_AVERAGE, MIN_MARKED_DAYS, ON_GOAL, SUMMARY_DAYS } from "./thresholds";
 import type { Position, Trend } from "./weight";
 
-export type FeedingDay = { day: Day; kcal: number; treatKcal: number; marked: boolean; uneaten: boolean };
+export type FeedingDay = { day: Day; kcal: number; treatKcal: number; marked: boolean };
 
 /**
  * A day's calories as far as they can be used: a marked day (no meals = 0 kcal) or a day
@@ -15,16 +15,13 @@ export function feedingDay(days: Days, day: Day, today: Day): FeedingDay | "unkn
   if (day > today || !d || (day === today && !d.marked)) return null;
   if (!d.marked && !d.food) return null;
   if (d.food?.unknownKcal) return "unknown";
-  return { day, kcal: d.food?.kcal ?? 0, treatKcal: d.food?.treatKcal ?? 0, marked: d.marked, uneaten: !!d.food?.uneaten };
+  return { day, kcal: d.food?.kcal ?? 0, treatKcal: d.food?.treatKcal ?? 0, marked: d.marked };
 }
 
 export type Intake = {
   /** "marked": only fully logged days. "estimate": may be missing meals. */
   mode: "marked" | "estimate";
   days: FeedingDay[];
-  /** Days left out because something had unknown calories. */
-  excludedUnknown: number;
-  uneatenDays: number;
   /** null when fewer than the needed days. */
   avg: number | null;
   treatShare: number | null;
@@ -33,11 +30,10 @@ export type Intake = {
 /** Intake over [from, to]. */
 export function intakeBetween(days: Days, from: Day, to: Day, today: Day, minDays = MIN_DAYS_AVERAGE, minMarked = MIN_MARKED_DAYS): Intake {
   const usable: FeedingDay[] = [];
-  let excludedUnknown = 0;
   for (const day of dayRange(from, to)) {
     const f = feedingDay(days, day, today);
-    if (f === "unknown") excludedUnknown++;
-    else if (f) usable.push(f);
+    // A day with unknown calories says nothing.
+    if (f && f !== "unknown") usable.push(f);
   }
   const marked = usable.filter((d) => d.marked);
   const mode = marked.length >= minMarked ? "marked" : "estimate";
@@ -47,8 +43,6 @@ export function intakeBetween(days: Days, from: Day, to: Day, today: Day, minDay
   return {
     mode,
     days: used,
-    excludedUnknown,
-    uneatenDays: used.filter((d) => d.uneaten).length,
     avg: enough ? mean(used.map((d) => d.kcal)) : null,
     treatShare: enough && total > 0 ? used.reduce((s, d) => s + d.treatKcal, 0) / total : null,
   };
@@ -94,8 +88,6 @@ export type FeedingVerdict = {
   answer: FeedingAnswer;
   ok: boolean | null;
   vsGoal: IntakeVsGoal;
-  /** Intake differs from the calorie goal although the weight does what it should. */
-  goalIsEstimate?: boolean;
   /** Weight falls although more than the goal is eaten and a gain or steady weight is wanted. */
   vet?: boolean;
 };
@@ -128,7 +120,7 @@ export function feedingVerdict(input: {
   if (trend === "unknown" && (direction || vsGoal)) return { answer: "paper", ok: null, vsGoal };
   if (!direction) return { answer: "weightOnly", ok: null, vsGoal };
   const wanted = wantedTrends(direction, position);
-  if (wanted.includes(trend)) return { answer: "right", ok: true, vsGoal, goalIsEstimate: vsGoal === "under" || vsGoal === "over" };
+  if (wanted.includes(trend)) return { answer: "right", ok: true, vsGoal };
   if (trend === "rising") return { answer: vsGoal === "over" ? "moreThanNeeded" : "moreOrMissing", ok: false, vsGoal };
   if (trend === "flat") {
     if (wanted[0] === "falling") return { answer: "notLosing", ok: false, vsGoal };

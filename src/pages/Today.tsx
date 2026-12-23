@@ -1,23 +1,31 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link, useSearchParams } from "react-router";
 import { Check, ChevronRight, Footprints, Plus, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
+import { DEFAULT_WALK_GOAL } from "../lib/analysis/thresholds";
 import { useApp } from "../lib/app";
 import { useNow } from "../lib/useNow";
+import { nextLocalDay, onDay } from "../lib/dayLog";
 import { fmt, since, startOfLocalDay, time } from "../lib/format";
+import { useTracked } from "../lib/useTracked";
+import { BehaviourQuestion } from "../components/BehaviourQuestion";
 import { MarkDay } from "../components/MarkDay";
-import { EventSheet } from "../components/EventSheet";
+import { EntrySheet } from "../components/entry/EntrySheet";
+import { EditLogSheets } from "../components/log/EditLogSheets";
+import { LogRows, type LogEntry } from "../components/log/LogRows";
 import { FinishWalkSheet } from "../components/WalkSheet";
-import { EventRow } from "../components/EventRow";
 import { useToast } from "../components/Toast";
 import { EVENT_META, type EventType } from "../lib/events";
 import { kcalOf } from "../lib/nutrition";
 
+/** Long enough to notice that something else is under the finger now. */
+const NOTICE_MS = 500;
+
 export function Today() {
-  const { dog, memberName } = useApp();
+  const { dog, dogs, setDogId, memberName } = useApp();
   const { t } = useTranslation();
   const now = useNow(15_000);
   const toast = useToast();
@@ -31,35 +39,64 @@ export function Today() {
   const day = fmt(dayStart, "yyyy-MM-dd");
   const marks = useQuery(api.dayMarks.list, { dogId: dog._id, from: day, to: day });
 
+  // Not the whole history on the start page. Kept past midnight, so that an open form is not reloaded.
+  const [loadedFrom] = useState(dayStart);
+  const tracked = useTracked(loadedFrom);
+  const ratings = onDay(tracked.behaviourLogs, dayStart);
+  const tries = onDay(tracked.trainingLogs, dayStart);
+
   const startWalk = useMutation(api.dogs.startWalk);
   const cancelWalk = useMutation(api.dogs.cancelWalk);
   const complete = useMutation(api.reminders.complete);
 
   const [sheet, setSheet] = useState<{ type?: EventType; event?: Doc<"events"> } | null>(null);
+  const [edit, setEdit] = useState<LogEntry | null>(null);
   const [finishOpen, setFinishOpen] = useState(false);
+  const [cameToAnswer, setCameToAnswer] = useState(false);
+  const questionShown = useCallback(() => setCameToAnswer(false), []);
+  // A tap right after the question came, changed or went was aimed at what was there before.
+  const movedAt = useRef(-Infinity);
+  const moved = useCallback(() => void (movedAt.current = performance.now()), []);
+  const ignoreEarlyTap = (e: MouseEvent) => {
+    // React also reports taps in the dialogs here, which stay where they are.
+    if (performance.now() - movedAt.current >= NOTICE_MS || !e.currentTarget.contains(e.target as Node)) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
 
-  // PWA shortcut /?quick=walk starts a walk; /?log=<type> (e.g. from a routine push) opens the composer.
+  // PWA shortcut /?quick=walk starts a walk; /?log=<type> (e.g. from a routine push) opens its form; /?add=1 the choice of everything;
+  // /?ask=<dogId>, from the push asking about behaviours, that dog's question.
   useEffect(() => {
     const quick = params.get("quick");
     const logType = params.get("log");
-    if (!quick && !logType) return;
+    const add = params.get("add") === "1";
+    const ask = params.get("ask");
+    if (!quick && !logType && !add && !ask) return;
+    const asked = dogs.find((d) => d._id === ask);
+    if (asked) {
+      setDogId(asked._id);
+      setCameToAnswer(true);
+    }
+    if (add) setSheet({});
     if (quick === "walk" && !dog.walkStartedAt) void startWalk({ dogId: dog._id });
-    if (logType && logType in EVENT_META) setSheet({ type: logType as EventType });
+    if (logType && Object.hasOwn(EVENT_META, logType)) setSheet({ type: logType as EventType });
     setParams({}, { replace: true });
-  }, [params, dog, startWalk, setParams]);
+  }, [params, dog, dogs, setDogId, startWalk, setParams]);
 
   const walksToday = today?.filter((e) => e.type === "walk") ?? [];
   const walkMinutes = walksToday.reduce((s, e) => s + (e.durationMin ?? 0), 0);
-  const goal = dog.walkGoalPerDay ?? 3;
+  const goal = dog.walkGoalPerDay ?? DEFAULT_WALK_GOAL;
   const medName = (id: string) => meds && (meds.find((m) => m._id === id)?.name ?? t("factor.deletedMed"));
-  const endOfToday = dayStart + 86_400_000;
+  const endOfToday = nextLocalDay(dayStart);
   const dueToday = (reminders ?? []).filter((r) => r.dueAt < endOfToday && (!r.dogId || r.dogId === dog._id));
   const mealsToday = today?.filter((e) => e.type === "meal") ?? [];
   const kcalToday = kcalOf(mealsToday);
   const kcalGoal = dog.kcalGoalPerDay;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" onClickCapture={ignoreEarlyTap}>
+      <BehaviourQuestion key={dog._id} cameFor={cameToAnswer} onShown={questionShown} onMove={moved} />
+
       {dog.walkStartedAt ? (
         <section className="card flex flex-wrap items-center gap-3 border-emerald-500/40 bg-emerald-500/10 p-4" aria-label={t("today.walkInProgress")}>
           <span className="grid size-12 animate-pulse place-items-center rounded-full bg-emerald-500 text-white">
@@ -193,20 +230,17 @@ export function Today() {
       {/* Timeline */}
       <section className="card p-2">
         <h2 className="px-2 pb-1 pt-2 font-bold">{t("today.log")}</h2>
-        {today === undefined ? (
+        {today === undefined || !tracked.loaded ? (
           <p className="p-4 text-sm text-muted">{t("common.loading")}</p>
-        ) : today.length === 0 ? (
+        ) : today.length + ratings.length + tries.length === 0 ? (
           <p className="p-4 text-sm text-muted">{t("today.empty")}</p>
         ) : (
-          <ul>
-            {today.map((e) => (
-              <EventRow key={e._id} e={e} medName={medName} onClick={() => setSheet({ event: e })} />
-            ))}
-          </ul>
+          <LogRows events={today} behaviour={ratings} training={tries} tracked={tracked} medName={medName} onOpen={(x) => ("event" in x ? setSheet(x) : setEdit(x))} />
         )}
       </section>
 
-      <EventSheet open={sheet !== null} onClose={() => setSheet(null)} initialType={sheet?.type} event={sheet?.event} />
+      <EntrySheet tracked={tracked} open={sheet !== null} onClose={() => setSheet(null)} initialType={sheet?.type} event={sheet?.event} />
+      <EditLogSheets entry={edit} tracked={tracked} onClose={() => setEdit(null)} />
       <FinishWalkSheet open={finishOpen} onClose={() => setFinishOpen(false)} />
     </div>
   );

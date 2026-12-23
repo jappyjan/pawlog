@@ -32,7 +32,7 @@ export function VetSummaryPage() {
   return (
     <div className="space-y-4">
       <div className="space-y-3 print:hidden">
-        <PageHeader title={t("vetSummary.title")} back="/health" />
+        <PageHeader title={t("vetSummary.title")} back="/health/vet" />
         <div className="flex flex-wrap gap-2" role="group" aria-label={t("vetSummary.period")}>
           {([...Object.keys(PERIODS), "custom"] as PeriodKey[]).map((k) => (
             <button key={k} type="button" aria-pressed={period === k} className={`chip ${period === k ? "chip-on" : ""}`} onClick={() => setPeriod(k)}>

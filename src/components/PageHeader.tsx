@@ -10,7 +10,7 @@ export function PageHeader({ title, back, action }: { title: string; back: strin
       <Link to={back} className="btn-ghost -ml-2 size-10 shrink-0 p-0" aria-label={t("common.back")}>
         <ChevronLeft className="size-5" />
       </Link>
-      <h1 className="min-w-0 flex-1 hyphens-auto break-words text-2xl font-extrabold">{title}</h1>
+      <h1 className="min-w-0 flex-1 hyphens-auto break-words text-lg min-[360px]:text-2xl font-extrabold">{title}</h1>
       {action}
     </div>
   );

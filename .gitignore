@@ -28,3 +28,6 @@ dist-ssr
 .convex
 .vercel
 .env*
+
+# Local QA screenshots
+.t3/tmp/

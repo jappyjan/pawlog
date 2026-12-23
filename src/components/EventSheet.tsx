@@ -8,154 +8,74 @@ import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { Sheet } from "./Sheet";
 import { useApp } from "../lib/app";
-import { EventIcon, eventLabel, eventTypeLabel, type EventType } from "../lib/events";
-import { ago, errorMessage, fromLocalInput, toLocalInput } from "../lib/format";
+import { eventLabel, eventTypeLabel, type EventType } from "../lib/events";
+import { ago, errorMessage } from "../lib/format";
+import { useStillHere } from "../lib/useStillHere";
+import { customWhen, firstWhen, whenAt, type When } from "../lib/when";
 import { itemText } from "../lib/nutrition";
 import { useToast } from "./Toast";
+import { WhenField } from "./WhenField";
 import { StoolDetails, stoolArgs, useStool } from "./StoolDetails";
 import { initialMeal, mealArgs, MealFields, type Meal } from "./MealFields";
 import { TrialWarning } from "./TrialWarning";
 import { useTrialCheck, useTrialWarningText } from "../lib/useTrialCheck";
 
-/** What the composer can log: every event type, with treats as their own choice. */
-type Kind = EventType | "treat";
-const PICKER: Kind[] = ["pee", "poop", "walk", "meal", "treat", "medication", "weight", "symptom", "vet", "note"];
-const typeOf = (k: Kind): EventType => (k === "treat" ? "meal" : k);
-const kindOf = (e: Doc<"events">): Kind => (e.type === "meal" && e.mealKind === "treat" ? "treat" : e.type);
-const kindLabel = (k: Kind, t: TFunction) => (k === "treat" ? t("events.treat") : eventTypeLabel(k));
+/** What can be logged as an event: every type, with treats as their own choice. */
+export type EntryKind = EventType | "treat";
+const typeOf = (k: EntryKind): EventType => (k === "treat" ? "meal" : k);
+const kindOf = (e: Doc<"events">): EntryKind => (e.type === "meal" && e.mealKind === "treat" ? "treat" : e.type);
+export const kindLabel = (k: EntryKind, t: TFunction) => (k === "treat" ? t("events.treat") : eventTypeLabel(k));
 
-/**
- * The tracking composer. Opened without a type it starts with a type picker; opened with
- * `initialType` (or to edit an `event`) the type is fixed and the picker never shows.
- */
+/** Edits an `event`, or logs one kind that is already clear. Choosing a kind is what EntrySheet is for. */
 export function EventSheet({
   open,
   onClose,
   initialType,
-  treat,
   event,
   past,
 }: {
   open: boolean;
   onClose: () => void;
   initialType?: EventType;
-  /** Start a meal entry as a treat. */
-  treat?: boolean;
   event?: Doc<"events">;
   /** Adding a past entry: start with the date/time field instead of "Now". */
   past?: boolean;
 }) {
-  const { dog } = useApp();
   const { t } = useTranslation();
-  const last = useQuery(api.events.lastMeal, open ? { dogId: dog._id } : "skip");
-  const foods = useQuery(api.foods.all, open ? {} : "skip");
-  const [picked, setPicked] = useState<Kind | null>(null);
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setPicked(null);
-  }
-
-  const fixed: Kind | undefined = event ? kindOf(event) : initialType ? (initialType === "meal" && treat ? "treat" : initialType) : undefined;
-  const kind = fixed ?? picked;
-  const ready = last !== undefined && foods !== undefined;
-
+  const kind = event ? kindOf(event) : initialType;
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      onBack={!fixed && kind ? () => setPicked(null) : undefined}
-      title={event ? t("log.edit", { what: eventLabel(event) }) : kind ? kindLabel(kind, t) : t("log.title")}
-    >
-      {open &&
-        (kind === null ? (
-          <TypePicker onPick={setPicked} />
-        ) : (
-          ready && (
-            <EventForm
-              key={event?._id ?? kind}
-              kind={kind}
-              event={event}
-              past={past}
-              onDone={onClose}
-              meal0={initialMeal(event, last, foods, kind === "treat")}
-            />
-          )
-        ))}
+    <Sheet open={open} onClose={onClose} title={event ? t("log.edit", { what: eventLabel(event) }) : kind ? kindLabel(kind, t) : ""}>
+      {open && kind && <EventForm key={event?._id ?? kind} kind={kind} event={event} past={past} onDone={onClose} />}
     </Sheet>
-  );
-}
-
-function TypePicker({ onPick }: { onPick: (k: Kind) => void }) {
-  const { t } = useTranslation();
-  return (
-    <div className="grid grid-cols-3 gap-2 sm:grid-cols-5" role="list">
-      {PICKER.map((k) => (
-        <button
-          key={k}
-          type="button"
-          role="listitem"
-          onClick={() => onPick(k)}
-          className={`flex min-w-0 flex-col items-center gap-2 rounded-2xl border border-line bg-bg px-1 py-4 font-semibold transition active:scale-95 active:bg-brand-soft ${
-            k === "note" ? "col-span-3 flex-row justify-center sm:col-span-1 sm:flex-col" : ""
-          }`}
-        >
-          <EventIcon type={typeOf(k)} treat={k === "treat"} large />
-          <span className="max-w-full hyphens-auto break-words text-center text-sm leading-tight">{kindLabel(k, t)}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/* ---------- When: quick chips for new entries, a date/time field for edits ---------- */
-
-const AGO = [0, 15, 30, 60] as const;
-type When = { mode: "ago"; minutes: number } | { mode: "custom"; value: string };
-const whenAt = (w: When) => (w.mode === "ago" ? Date.now() - w.minutes * 60_000 : fromLocalInput(w.value));
-
-function WhenField({ value, onChange }: { value: When; onChange: (w: When) => void }) {
-  const { t } = useTranslation();
-  return (
-    <fieldset>
-      <legend className="label">{t("log.when")}</legend>
-      <div className="flex flex-wrap gap-2">
-        {AGO.map((m) => {
-          const on = value.mode === "ago" && value.minutes === m;
-          return (
-            <button key={m} type="button" aria-pressed={on} className={`chip py-2 ${on ? "chip-on" : ""}`} onClick={() => onChange({ mode: "ago", minutes: m })}>
-              {m === 0 ? t("log.now") : m < 60 ? t("log.minAgo", { m }) : t("log.hAgo", { h: m / 60 })}
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          aria-pressed={value.mode === "custom"}
-          className={`chip py-2 ${value.mode === "custom" ? "chip-on" : ""}`}
-          onClick={() => value.mode !== "custom" && onChange({ mode: "custom", value: toLocalInput(whenAt(value)) })}
-        >
-          {t("log.earlier")}
-        </button>
-      </div>
-      {value.mode === "custom" && (
-        <input
-          type="datetime-local"
-          aria-label={t("log.when")}
-          className="input mt-2"
-          value={value.value}
-          onChange={(e) => onChange({ mode: "custom", value: e.target.value })}
-          required
-        />
-      )}
-    </fieldset>
   );
 }
 
 /* ---------- The form for one type ---------- */
 
-const NOTES_FIRST: Kind[] = ["vet", "symptom", "note"];
+const NOTES_FIRST: EntryKind[] = ["vet", "symptom", "note"];
 
-function EventForm({ kind, event, past, onDone, meal0 }: { kind: Kind; event?: Doc<"events">; past?: boolean; onDone: () => void; meal0: Meal }) {
+type FormProps = { kind: EntryKind; event?: Doc<"events">; past?: boolean; onDone: () => void };
+
+/** What a form starts from. The entry dialog asks for it as it opens, so that a chosen form is there at once, also offline. */
+export function useFormStart(load = true) {
+  const { dog } = useApp();
+  const args = load ? { dogId: dog._id } : "skip";
+  return { last: useQuery(api.events.lastMeal, args), savedMeals: useQuery(api.meals.list, args), foods: useQuery(api.foods.all, load ? {} : "skip") };
+}
+
+function Loading() {
+  const { t } = useTranslation();
+  return <p className="py-2 text-sm text-muted" role="status">{t("common.loading")}</p>;
+}
+
+/** The form, once the foods and the last meal it starts from are here. */
+export function EventForm(props: FormProps) {
+  const { last, foods } = useFormStart();
+  if (last === undefined || foods === undefined) return <Loading />;
+  return <Fields {...props} meal0={initialMeal(props.event, last, foods, props.kind === "treat")} />;
+}
+
+function Fields({ kind, event, past, onDone, meal0 }: FormProps & { meal0: Meal }) {
   const { dog } = useApp();
   const toast = useToast();
   const { t } = useTranslation();
@@ -167,9 +87,7 @@ function EventForm({ kind, event, past, onDone, meal0 }: { kind: Kind; event?: D
   const foods = useQuery(api.foods.all);
   const type = typeOf(kind);
 
-  const [when, setWhen] = useState<When>(() =>
-    event || past ? { mode: "custom", value: toLocalInput(event?.at ?? Date.now()) } : { mode: "ago", minutes: 0 },
-  );
+  const [when, setWhen] = useState<When>(() => (event ? customWhen(event.at) : firstWhen(past)));
   const [pee, setPee] = useState(event?.pee ?? false);
   const [poop, setPoop] = useState(event?.poop ?? false);
   const [stool, setStool] = useStool(event);
@@ -186,6 +104,8 @@ function EventForm({ kind, event, past, onDone, meal0 }: { kind: Kind; event?: D
     return Number.isFinite(n) ? n : undefined;
   };
 
+  const here = useStillHere();
+  const leave = () => here.current && onDone();
   const check = useTrialCheck();
   const warningText = useTrialWarningText();
   const done = (id: Id<"events">, what: string, warning?: string) => {
@@ -195,7 +115,7 @@ function EventForm({ kind, event, past, onDone, meal0 }: { kind: Kind; event?: D
       actions: [{ label: t("common.undo"), run: () => void remove({ eventId: id }) }],
     });
     navigator.vibrate?.(15);
-    onDone();
+    leave();
   };
 
   // Saved meals log in one tap; "Something else" opens the full meal form.
@@ -204,7 +124,7 @@ function EventForm({ kind, event, past, onDone, meal0 }: { kind: Kind; event?: D
   const medId = medPick ?? activeMeds[0]?._id ?? "";
   const amount = amountEdit ?? activeMeds.find((m) => m._id === medId)?.dosage ?? "";
 
-  if (kind === "meal" && !event && savedMeals === undefined) return null;
+  if (kind === "meal" && !event && savedMeals === undefined) return <Loading />;
 
   return (
     <form
@@ -228,7 +148,7 @@ function EventForm({ kind, event, past, onDone, meal0 }: { kind: Kind; event?: D
           if (event) {
             await update({ eventId: event._id, ...fields });
             toast({ text: t("common.saved") });
-            onDone();
+            leave();
           } else {
             const id = await log({ dogId: dog._id, type, ...fields });
             const items = type === "meal" ? mealArgs(meal, foods).items : [];
@@ -300,7 +220,7 @@ function EventForm({ kind, event, past, onDone, meal0 }: { kind: Kind; event?: D
             </div>
             {meds?.length === 0 && (
               <p className="mt-2 text-sm text-muted">
-                {t("today.noMeds")} <Link to="/health" className="font-semibold text-brand" onClick={onDone}>{t("today.addMedInHealth")}</Link>
+                {t("today.noMeds")} <Link to="/health/meds" className="font-semibold text-brand" onClick={onDone}>{t("today.addMed")}</Link>
               </p>
             )}
           </fieldset>
@@ -393,7 +313,7 @@ function EventForm({ kind, event, past, onDone, meal0 }: { kind: Kind; event?: D
               onClick={async () => {
                 await remove({ eventId: event._id });
                 toast({ text: t("common.deleted") });
-                onDone();
+                leave();
               }}
             >
               <Trash2 className="size-4" />

@@ -38,7 +38,7 @@ export function dayLabel(ts: number) {
   if (isToday(ts)) return t("time.today");
   if (isYesterday(ts)) return t("time.yesterday");
   if (isTomorrow(ts)) return t("time.tomorrow");
-  return fmt(ts, "EEE, d MMM yyyy");
+  return fmt(ts, t("fmt.dayYear"));
 }
 
 /** date-fns format in the current UI language. */
@@ -61,11 +61,7 @@ export function age(birthDate?: string) {
   return m ? t("time.ageYearsMonths", { y, m }) : t("time.ageYears", { y });
 }
 
-export function startOfLocalDay(ts = Date.now()) {
-  const d = new Date(ts);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
+export { startOfLocalDay } from "./dayLog";
 
 /** value for <input type="datetime-local"> */
 export function toLocalInput(ts: number) {

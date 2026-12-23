@@ -4,6 +4,7 @@ import type { TFunction } from "i18next";
 import { useApp } from "../lib/app";
 import { useDogData, type DogData, type Range } from "../lib/useDogData";
 import { PageHeader } from "../components/PageHeader";
+import { useBack } from "../lib/useBack";
 import { buckets, type Bucket } from "../lib/analysis/buckets";
 import { addDays, dayOf, type Day } from "../lib/analysis/dates";
 import { mainFoodDays } from "../lib/analysis/switches";
@@ -21,7 +22,7 @@ export function TimelinePage() {
   const data = useDogData(query);
   return (
     <div className="space-y-4">
-      <PageHeader title={t("timeline.title")} back="/health" />
+      <PageHeader title={t("timeline.title")} back={useBack("/health")} />
       <div className="flex flex-wrap gap-2" role="group" aria-label={t("timeline.range")}>
         {(Object.keys(RANGES) as RangeKey[]).map((k) => (
           <button key={k} type="button" aria-pressed={range === k} className={`chip ${range === k ? "chip-on" : ""}`} onClick={() => setRange(k)}>
