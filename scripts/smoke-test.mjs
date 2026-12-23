@@ -340,7 +340,7 @@ const watched = [];
 for (const name of ["One", "Two", "Three", "Four"]) watched.push(await a.mutation(api.behaviours.create, { dogId: asked, name }));
 // What asks is internal, so only the owner of a deployment can run it: the CLI can on this machine.
 if (["127.0.0.1", "localhost"].includes(new URL(url).hostname)) {
-  const run = (fn, args) => execFileSync("npx", ["convex", "run", fn, JSON.stringify(args)], { env: { ...process.env, CONVEX_AGENT_MODE: "anonymous" }, stdio: ["ignore", "ignore", "pipe"] });
+  const run = (fn, args) => execFileSync("npx", ["convex", "run", fn, JSON.stringify(args)], { env: { ...process.env, CONVEX_AGENT_MODE: "anonymous" }, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
   const now = Date.now();
   const slot = (ts) => new Date(Math.floor(ts / 900_000) * 900_000).toLocaleTimeString("en-GB", { timeZone: tzName, hour: "2-digit", minute: "2-digit" });
   const ask = (at) => run("questions:ask", { dogId: asked, now: at });
@@ -348,12 +348,37 @@ if (["127.0.0.1", "localhost"].includes(new URL(url).hostname)) {
   assert((await question()) === null, "a dog that is not to be asked about is left alone");
   await schedule(2, slot(now));
   ask(now);
+  // The CLI chooses its deployment by itself. This dog's question proves it is the one tested here,
+  // so nothing that reaches other dogs (askAll) may run before.
   let q = await question();
   assert(q.behaviours.map((x) => x.name).join() === "One,Two,Three" && q.behaviours.every((x) => x.severity === null && !x.unsure), "a due question asks about three behaviours");
   run("questions:askAll", { now });
   ask(now);
   assert((await question())._id === q._id, "asking again the same day changes nothing");
   assert((await question(b))._id === q._id, "both get the same question");
+
+  const second = await a.mutation(api.dogs.create, { name: "Second" });
+  const itch = await a.mutation(api.behaviours.create, { dogId: second, name: "x".repeat(58) + "🐶🐶🐶" });
+  const itchy = await a.mutation(api.behaviours.log, { behaviourId: itch, severity: 1, at: now });
+  await a.mutation(api.questions.setSchedule, { dogId: second, every: 1, time: slot(now) });
+  const ofSecond = () => a.query(api.questions.latest, { dogId: second });
+  run("questions:ask", { dogId: second, now });
+  assert((await ofSecond()) === null, "no question when everything was rated that day");
+  await a.mutation(api.behaviours.removeLog, { logId: itchy });
+  run("questions:askAll", { now });
+  let found = null;
+  for (let i = 0; i < 40 && !found; i++) found = (await ofSecond()) ?? (await new Promise((r) => setTimeout(r, 250, null)));
+  assert(found?.behaviours[0]._id === itch, "the regular run asks about every dog that is due, long names with emoji included");
+  await a.mutation(api.dogs.remove, { dogId: second });
+
+  const phone = (name) => ({ endpoint: `https://push.invalid/${name}-${rnd}`, p256dh: "x", auth: "x" });
+  await a.mutation(api.notify.subscribe, phone("a"));
+  await b.mutation(api.notify.subscribe, phone("b"));
+  const reached = (args) => JSON.parse(run("notify:subscriptionsFor", { householdId: curA.household._id, ...args })).map((s) => s.endpoint);
+  assert(reached({ onlyQuestions: true }).join() === phone("a").endpoint, "questions reach those who never chose, not those who turned them off");
+  assert(reached({}).length === 2, "other notifications still reach both");
+  await a.mutation(api.notify.unsubscribe, { endpoint: phone("a").endpoint });
+  await b.mutation(api.notify.unsubscribe, { endpoint: phone("b").endpoint });
 
   const answer = await b.mutation(api.behaviours.log, { behaviourId: watched[0], severity: 2, at: q.at });
   assert((await question()).behaviours[0].severity === 2, "a rating by one answers it for both");
@@ -367,8 +392,11 @@ if (["127.0.0.1", "localhost"].includes(new URL(url).hostname)) {
   await a.mutation(api.questions.setUnsure, unsure);
   assert((await question()).behaviours[1].unsure && !(await question(b)).behaviours[1].unsure, "'don't know' is only for oneself");
   assert((await a.query(api.behaviours.list, { dogId: asked })).logs.every((l) => l.behaviourId !== watched[1]), "and writes no rating");
+  await b.mutation(api.questions.setUnsure, unsure);
+  await a.mutation(api.questions.setUnsure, { ...unsure, behaviourId: watched[0] });
   await a.mutation(api.questions.setUnsure, { ...unsure, unsure: false });
-  assert(!(await question()).behaviours[1].unsure, "'don't know' can be taken back");
+  const mine = (await question()).behaviours;
+  assert(!mine[1].unsure && mine[0].unsure && (await question(b)).behaviours[1].unsure, "'don't know' can be taken back, and only that one");
   assert(await rejects(a.mutation(api.questions.setUnsure, { ...unsure, behaviourId: watched[3] }), "Behaviour not found"), "a behaviour that was not asked about is refused");
   assert(await rejects(a.mutation(api.questions.setUnsure, { ...unsure, behaviourId: paws }), "Behaviour not found"), "and so is another dog's");
   assert(await rejects(outsider.mutation(api.questions.setUnsure, unsure), "Not allowed"), "outsider cannot answer a question");
