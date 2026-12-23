@@ -13,12 +13,16 @@ export const MIN_WEIGHINS_SIDE = 2;
 export const BEHAVIOUR_CHANGE = 0.3;
 /** A behaviour averaging this much or more is worth watching even when unchanged. */
 export const BEHAVIOUR_HIGH = 1.5;
+/** A change this large is called "much better". */
+export const BEHAVIOUR_MUCH = 0.8;
 /** Meaningful change of the average stool score (1–7). */
 export const STOOL_SCORE_CHANGE = 0.5;
 /** Meaningful change of the share of loose days (0–1). */
 export const LOOSE_SHARE_CHANGE = 0.15;
 /** A share of loose days this high is worth watching even when unchanged. */
 export const LOOSE_SHARE_HIGH = 0.25;
+/** Below this share of loose days the stool is "mostly firm". */
+export const LOOSE_SHARE_LOW = 0.1;
 /** A day with a stool scored this or looser is a "loose day". */
 export const LOOSE_SCORE = 5;
 export const IDEAL_STOOL: readonly [number, number] = [2, 3];
@@ -28,10 +32,20 @@ export const IDEAL_STOOL_CENTRE = (IDEAL_STOOL[0] + IDEAL_STOOL[1]) / 2;
 export const WARNING_SCORE = 6;
 /** Change of the walking minutes a day, as a share, that counts as more or less. */
 export const WALKING_CHANGE = 0.15;
+/** This share of the goal's walks a day is still enough, whatever the minutes do. */
+export const WALK_GOAL_SHARE = 0.8;
+export const DEFAULT_WALK_GOAL = 3;
 /** Change of the calories a day, as a share, that counts as more or less. */
 export const INTAKE_CHANGE = 0.05;
 /** Meaningful weight change, as a share of body weight. */
 export const WEIGHT_CHANGE_SHARE = 0.01;
+
+/** Tries of a command that make up "now", and the ones before that they are compared with. */
+export const TRAINING_WINDOW = 10;
+/** Tries needed before a command is judged. */
+export const TRAINING_MIN_TRIES = 3;
+/** So many more or fewer first cues out of those tries count as a change. */
+export const TRAINING_CHANGE = 2;
 
 /** The weight trend is a line fitted over this many days… */
 export const TREND_DAYS = 56;

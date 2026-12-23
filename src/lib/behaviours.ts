@@ -6,6 +6,9 @@ export type BehaviourLog = Doc<"behaviourLogs">;
 export type Behaviour = Doc<"behaviours">;
 export type Severity = BehaviourLog["severity"];
 
+/** Offered when adding a behaviour. */
+export const SUGGESTED_BEHAVIOURS = ["lickingPaws", "scratching", "chewingPaws", "headShaking", "scooting", "lickingLips", "eatingGrass", "restless"] as const;
+
 /** In the order of the log buttons. */
 export const SEVERITIES: Severity[] = [0, 1, 2, 3];
 

@@ -1,10 +1,14 @@
 import { startOfWeek } from "date-fns";
 import i18n from "../i18n";
 import type { Doc } from "../../convex/_generated/dataModel";
+import { TRAINING_WINDOW } from "./analysis/thresholds";
 
 export type TrainingLog = Doc<"trainingLogs">;
 export type TrainingCommand = Doc<"trainingCommands">;
 export type TrainingResult = TrainingLog["result"];
+
+/** Commands most dogs learn first, offered when adding one. */
+export const SUGGESTED_COMMANDS = ["sit", "down", "stay", "come", "heel", "leaveIt", "dropIt", "wait", "place", "paw"] as const;
 
 /** Best first, as shown on the log buttons. */
 export const RESULTS: TrainingResult[] = [2, 1, 0];
@@ -16,7 +20,7 @@ export const resultMeta: Record<TrainingResult, { emoji: string; dot: string; bt
 };
 
 /** Tries that make up the "current" reliability, and the window it is compared against. */
-export const WINDOW = 10;
+export const WINDOW = TRAINING_WINDOW;
 
 /** 0–100: first-cue = full marks, with help = half, didn't = none. */
 export function reliability(logs: TrainingLog[]): number | null {

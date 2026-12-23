@@ -22,6 +22,7 @@ import {
   type BehaviourLog,
   type Severity,
   type Trend,
+  SUGGESTED_BEHAVIOURS,
 } from "../lib/behaviours";
 
 /** Add a behaviour, or see one behaviour's trend, add a past entry, review entries and edit it. */
@@ -309,7 +310,6 @@ function BehaviourForm({ behaviour, onDone }: { behaviour?: Behaviour; onDone: (
   );
 }
 
-const SUGGESTIONS = ["lickingPaws", "scratching", "chewingPaws", "headShaking", "scooting", "lickingLips", "eatingGrass", "restless"] as const;
 
 /** One-tap chips for common behaviours this dog doesn't track yet. */
 export function QuickAdd({ existing, onAdded }: { existing: string[]; onAdded?: () => void }) {
@@ -318,7 +318,7 @@ export function QuickAdd({ existing, onAdded }: { existing: string[]; onAdded?: 
   const create = useMutation(api.behaviours.create);
   const toast = useToast();
   const have = new Set(existing.map((n) => n.trim().toLowerCase()));
-  const left = SUGGESTIONS.map((k) => t(`behaviours.suggest.${k}`)).filter((n) => !have.has(n.toLowerCase()));
+  const left = SUGGESTED_BEHAVIOURS.map((k) => t(`behaviours.suggest.${k}`)).filter((n) => !have.has(n.toLowerCase()));
   if (!left.length) return null;
   return (
     <div>

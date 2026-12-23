@@ -9,7 +9,7 @@ import { useToast } from "./Toast";
 import { useApp } from "../lib/app";
 import { errorMessage, fmt, whenLabel } from "../lib/format";
 import { axis, tooltipStyle } from "../lib/chart";
-import { commandStats, resultMeta, weekly, type TrainingCommand, type TrainingLog, resultLabel } from "../lib/training";
+import { commandStats, resultMeta, weekly, type TrainingCommand, type TrainingLog, resultLabel, SUGGESTED_COMMANDS } from "../lib/training";
 
 /** Add a command, or see one command's progress, its recent tries and edit it. */
 export function CommandSheet({
@@ -192,7 +192,6 @@ function CommandForm({ command, onDone }: { command?: TrainingCommand; onDone: (
   );
 }
 
-const SUGGESTIONS = ["sit", "down", "stay", "come", "heel", "leaveIt", "dropIt", "wait", "place", "paw"] as const;
 
 /** One-tap chips for common commands this dog doesn't have yet. */
 export function QuickAdd({ existing, onAdded }: { existing: string[]; onAdded?: () => void }) {
@@ -201,7 +200,7 @@ export function QuickAdd({ existing, onAdded }: { existing: string[]; onAdded?: 
   const create = useMutation(api.training.create);
   const toast = useToast();
   const have = new Set(existing.map((n) => n.trim().toLowerCase()));
-  const left = SUGGESTIONS.map((k) => t(`training.suggest.${k}`)).filter((n) => !have.has(n.toLowerCase()));
+  const left = SUGGESTED_COMMANDS.map((k) => t(`training.suggest.${k}`)).filter((n) => !have.has(n.toLowerCase()));
   if (!left.length) return null;
   return (
     <div>
