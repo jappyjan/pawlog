@@ -798,8 +798,6 @@ export const en = {
   entry: {
     behaviour: "Behaviour",
     openToday: "open today",
-    watchNew: "Watch for something new",
-    command: "Command",
     isNew: "new",
     neverYet: "never yet",
     rare: "Now and then",

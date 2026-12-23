@@ -1,19 +1,21 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { EventIcon, type EventType } from "../../lib/events";
-import { resultLabel, resultMeta } from "../../lib/training";
+import { severityLabel, severityMeta } from "../../lib/behaviours";
+import { startOfLocalDay } from "../../lib/format";
 import type { Tracked } from "../../lib/useTracked";
 import { kindLabel, type EntryKind } from "../EventSheet";
-import { AddIcon, Badge, BehaviourIcon, FoodChangeIcon, Heading, TINT, TrainingIcon } from "./icons";
+import { AddIcon, Badge, behaviourIcon, FoodChangeIcon, Heading, TINT, TrainingIcon } from "./icons";
 
-export type Step = { to: "event"; kind: EntryKind } | { to: "behaviours" } | { to: "behaviour"; id: string } | { to: "command"; id: string } | { to: "newBehaviour" } | { to: "newCommand" } | { to: "foodChange" };
+export type Step = { to: "event"; kind: EntryKind } | { to: "behaviour"; id: string } | { to: "commands" } | { to: "command"; id: string } | { to: "newBehaviour" } | { to: "newCommand" } | { to: "foodChange" };
 
 const DAILY: EntryKind[] = ["pee", "poop", "walk", "meal", "treat", "medication"];
 const RARE: EventType[] = ["weight", "symptom", "vet", "note"];
 
-/** Everything that can be logged. Every command is a tile of its own; behaviours are asked about, so they are one small entry. */
+/** Everything that can be logged. Behaviours are logged far more often than training, so each is a tile of its own and the commands share one small entry. */
 export function Kinds({ tracked, onStep }: { tracked: Tracked; onStep: (s: Step) => void }) {
   const { t } = useTranslation();
+  const today = startOfLocalDay();
   return (
     <div className="space-y-3.5">
       <div className="grid grid-cols-3 gap-2">
@@ -23,30 +25,30 @@ export function Kinds({ tracked, onStep }: { tracked: Tracked; onStep: (s: Step)
       </div>
 
       <section className="space-y-2">
-        <Heading>{t("training.title")}</Heading>
+        <Heading>{t("behaviours.title")}</Heading>
         <div className="grid grid-cols-3 gap-2">
           {/* Not yet known is not the same as none. */}
           {!tracked.loaded && <p className="col-span-3 py-2 text-sm text-muted" role="status">{t("common.loading")}</p>}
-          {tracked.trained.map((c) => {
-            const last = tracked.triesOf(c._id).slice(-5);
+          {tracked.watched.map((b) => {
+            const last = tracked.ratingsOf(b._id).at(-1);
             return (
               <Tile
-                key={c._id}
-                icon={<Badge large icon={TrainingIcon} tint={TINT.training} />}
-                label={c.name}
-                sub={last.length ? <>{last.map((l) => <Dot key={l._id} className={resultMeta[l.result].dot} />)}<span className="sr-only">{t("training.recentDots", { list: last.map((l) => resultLabel(l.result)).join(", ") })}</span></> : t("entry.neverYet")}
-                onClick={() => onStep({ to: "command", id: c._id })}
+                key={b._id}
+                icon={<Badge large icon={behaviourIcon(b.name)} tint={TINT.behaviour} />}
+                label={b.name}
+                sub={last && last.at >= today ? <><Dot className={severityMeta[last.severity].dot} />{severityLabel(last.severity)}</> : t("entry.openToday")}
+                onClick={() => onStep({ to: "behaviour", id: b._id })}
               />
             );
           })}
-          {tracked.loaded && <Tile icon={<Badge large icon={AddIcon} tint={TINT.add} />} label={t("entry.command")} sub={t("entry.isNew")} onClick={() => onStep({ to: "newCommand" })} />}
+          {tracked.loaded && <Tile icon={<Badge large icon={AddIcon} tint={TINT.add} />} label={t("entry.behaviour")} sub={t("entry.isNew")} onClick={() => onStep({ to: "newBehaviour" })} />}
         </div>
       </section>
 
       <section className="space-y-2">
         <Heading>{t("entry.rare")}</Heading>
         <div className="grid grid-cols-3 gap-x-1 gap-y-2">
-          <Small icon={<Badge icon={BehaviourIcon} tint={TINT.behaviour} />} label={t("entry.behaviour")} onClick={() => onStep({ to: "behaviours" })} />
+          <Small icon={<Badge icon={TrainingIcon} tint={TINT.training} />} label={t("training.title")} onClick={() => onStep({ to: "commands" })} />
           {RARE.map((k) => (
             <Small key={k} icon={<EventIcon type={k} />} label={kindLabel(k, t)} onClick={() => onStep({ to: "event", kind: k })} />
           ))}

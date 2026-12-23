@@ -31,7 +31,7 @@ export const TINT = {
   add: "border-2 border-dashed border-line text-muted",
 } as const;
 
-export { Eye as BehaviourIcon, GraduationCap as TrainingIcon, Plus as AddIcon, Wheat as FoodChangeIcon };
+export { GraduationCap as TrainingIcon, Plus as AddIcon, Wheat as FoodChangeIcon };
 
 /** The app's tinted icon square, for things that are no event type. */
 export function Badge({ icon: Icon, tint, large }: { icon: Icon; tint: string; large?: boolean }) {

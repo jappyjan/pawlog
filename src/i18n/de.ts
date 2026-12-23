@@ -800,8 +800,6 @@ export const de: Translation = {
   entry: {
     behaviour: "Verhalten",
     openToday: "heute offen",
-    watchNew: "Etwas Neues beobachten",
-    command: "Kommando",
     isNew: "neu",
     neverYet: "noch nie",
     rare: "Ab und zu",

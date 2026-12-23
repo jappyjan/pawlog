@@ -7,7 +7,7 @@ import { EventForm, EventSheet, kindLabel, useFormStart } from "../EventSheet";
 import { FoodChangeForm } from "../FoodChangeSheet";
 import { Sheet } from "../Sheet";
 import { Kinds, type Step } from "./Kinds";
-import { BehaviourList, BehaviourStep, NewStep, TrainingStep } from "./steps";
+import { BehaviourStep, CommandList, NewStep, TrainingStep } from "./steps";
 
 /**
  * The one place to add anything: first what, then its form. Editing an `event` and opening
@@ -35,10 +35,10 @@ function AnySheet({ tracked, open, onClose, past }: { tracked: Tracked; open: bo
   // Someone else may archive or delete what is being logged.
   const gone = tracked.loaded && ((picked?.to === "behaviour" && !tracked.watched.some((b) => b._id === picked.id)) || (picked?.to === "command" && !tracked.trained.some((c) => c._id === picked.id)));
   // Nothing to choose from: straight to a new one.
-  if (tracked.loaded && picked?.to === "behaviours" && !tracked.watched.length) setStep({ to: "newBehaviour" });
+  if (tracked.loaded && picked?.to === "commands" && !tracked.trained.length) setStep({ to: "newCommand" });
   const step = gone ? null : picked;
-  const inBehaviours = step?.to === "behaviour" || step?.to === "newBehaviour";
-  const back = () => setStep(inBehaviours && tracked.watched.length ? { to: "behaviours" } : null);
+  const inCommands = step?.to === "command" || step?.to === "newCommand";
+  const back = () => setStep(inCommands && tracked.trained.length ? { to: "commands" } : null);
 
   const title = () => {
     switch (step?.to) {
@@ -46,8 +46,8 @@ function AnySheet({ tracked, open, onClose, past }: { tracked: Tracked; open: bo
         return t("log.title");
       case "event":
         return kindLabel(step.kind, t);
-      case "behaviours":
-        return t("entry.behaviour");
+      case "commands":
+        return t("training.title");
       case "behaviour":
         return tracked.behaviours.find((b) => b._id === step.id)?.name ?? "";
       case "command":
@@ -71,8 +71,8 @@ function StepForm({ step, tracked, past, onStep, onDone }: { step: Step; tracked
   switch (step.to) {
     case "event":
       return <EventForm kind={step.kind} past={past} onDone={onDone} />;
-    case "behaviours":
-      return <BehaviourList tracked={tracked} onStep={onStep} />;
+    case "commands":
+      return <CommandList tracked={tracked} onStep={onStep} />;
     case "behaviour": {
       const b = tracked.watched.find((x) => x._id === step.id);
       return b ? <BehaviourStep behaviour={b} last={tracked.ratingsOf(b._id).at(-1)} past={past} onDone={onDone} /> : null;
