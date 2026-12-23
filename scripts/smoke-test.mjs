@@ -1,5 +1,6 @@
 // End-to-end smoke test against a running Convex deployment:
 //   node scripts/smoke-test.mjs [convexUrl]
+import { execFileSync } from "node:child_process";
 import { ConvexHttpClient } from "convex/browser";
 import { anyApi } from "convex/server";
 
@@ -320,6 +321,78 @@ await a.mutation(api.behaviours.removeLog, { logId: mild });
 assert(await rejects(a.mutation(api.behaviours.updateLog, change), "Entry not found"), "a deleted entry can't be corrected");
 const pawsLog = (await a.query(api.behaviours.list, { dogId })).logs.find((l) => l.behaviourId === paws)._id;
 
+/* ---------- The app asks about behaviours ---------- */
+
+await a.mutation(api.households.setTimezone, { timezone: tzName });
+const asked = await a.mutation(api.dogs.create, { name: "Asked" });
+const question = (c = a) => c.query(api.questions.latest, { dogId: asked });
+const schedule = (every, time) => a.mutation(api.questions.setSchedule, { dogId: asked, every, time });
+await schedule(0, "19:30"); // nothing may be asked but by this test
+assert((await b.query(api.dogs.get, { dogId: asked })).ask.every === 0, "both share when to ask about a dog");
+for (const time of ["19:31", "24:00", "7:30", "", "19:30:00"]) assert(await rejects(schedule(1, time), "Pick a time"), `asking at "${time}" is refused`);
+const invalid = (promise) => promise.then(() => false, (e) => String(e).includes("ArgumentValidationError"));
+for (const every of [4, -1, 1.5]) assert(await invalid(schedule(every, "19:30")), `asking every ${every} days is refused`);
+assert((await question()) === null, "no question without behaviours");
+await b.mutation(api.notify.setQuestionNotifications, { enabled: false });
+assert((await b.query(api.users.me, {})).notifyQuestions === false && (await a.query(api.users.me, {})).notifyQuestions === undefined, "the questions' notifications are turned off for oneself only");
+
+const watched = [];
+for (const name of ["One", "Two", "Three", "Four"]) watched.push(await a.mutation(api.behaviours.create, { dogId: asked, name }));
+// What asks is internal, so only the owner of a deployment can run it: the CLI can on this machine.
+if (["127.0.0.1", "localhost"].includes(new URL(url).hostname)) {
+  const run = (fn, args) => execFileSync("npx", ["convex", "run", fn, JSON.stringify(args)], { env: { ...process.env, CONVEX_AGENT_MODE: "anonymous" }, stdio: ["ignore", "ignore", "pipe"] });
+  const now = Date.now();
+  const slot = (ts) => new Date(Math.floor(ts / 900_000) * 900_000).toLocaleTimeString("en-GB", { timeZone: tzName, hour: "2-digit", minute: "2-digit" });
+  const ask = (at) => run("questions:ask", { dogId: asked, now: at });
+  ask(now);
+  assert((await question()) === null, "a dog that is not to be asked about is left alone");
+  await schedule(2, slot(now));
+  ask(now);
+  let q = await question();
+  assert(q.behaviours.map((x) => x.name).join() === "One,Two,Three" && q.behaviours.every((x) => x.severity === null && !x.unsure), "a due question asks about three behaviours");
+  run("questions:askAll", { now });
+  ask(now);
+  assert((await question())._id === q._id, "asking again the same day changes nothing");
+  assert((await question(b))._id === q._id, "both get the same question");
+
+  const answer = await b.mutation(api.behaviours.log, { behaviourId: watched[0], severity: 2, at: q.at });
+  assert((await question()).behaviours[0].severity === 2, "a rating by one answers it for both");
+  await b.mutation(api.behaviours.removeLog, { logId: answer });
+  assert((await question()).behaviours[0].severity === null, "taking the rating back opens it again");
+  await a.mutation(api.behaviours.log, { behaviourId: watched[0], severity: 1, at: q.at - 3 * 86_400_000 });
+  assert((await question()).behaviours[0].severity === null, "a rating of another day is no answer");
+
+  const unsure = { questionId: q._id, behaviourId: watched[1], unsure: true };
+  await a.mutation(api.questions.setUnsure, unsure);
+  await a.mutation(api.questions.setUnsure, unsure);
+  assert((await question()).behaviours[1].unsure && !(await question(b)).behaviours[1].unsure, "'don't know' is only for oneself");
+  assert((await a.query(api.behaviours.list, { dogId: asked })).logs.every((l) => l.behaviourId !== watched[1]), "and writes no rating");
+  await a.mutation(api.questions.setUnsure, { ...unsure, unsure: false });
+  assert(!(await question()).behaviours[1].unsure, "'don't know' can be taken back");
+  assert(await rejects(a.mutation(api.questions.setUnsure, { ...unsure, behaviourId: watched[3] }), "Behaviour not found"), "a behaviour that was not asked about is refused");
+  assert(await rejects(a.mutation(api.questions.setUnsure, { ...unsure, behaviourId: paws }), "Behaviour not found"), "and so is another dog's");
+  assert(await rejects(outsider.mutation(api.questions.setUnsure, unsure), "Not allowed"), "outsider cannot answer a question");
+
+  await a.mutation(api.behaviours.setArchived, { behaviourId: watched[1], archived: true });
+  await a.mutation(api.behaviours.remove, { behaviourId: watched[2] });
+  assert((await question()).behaviours.map((x) => x.name).join() === "One", "archived and deleted behaviours leave the question");
+  await schedule(0, slot(now));
+  assert((await question()) === null, "turning it off closes the open question");
+  await schedule(2, slot(now));
+
+  const later = (days) => now + days * 86_400_000;
+  // A day is not always 24 hours long.
+  const askOn = async (days) => (await schedule(2, slot(later(days))), ask(later(days)));
+  await askOn(1);
+  assert((await question())._id === q._id, "no question on the day after");
+  await askOn(2);
+  const next = await question();
+  assert(next._id !== q._id && next.behaviours.map((x) => x.name).join() === "Four,One", "two days later the next one, starting with what was not asked");
+  assert(await rejects(a.mutation(api.questions.setUnsure, unsure), "Entry not found"), "the question before is gone");
+  await a.mutation(api.dogs.remove, { dogId: asked });
+  assert(await rejects(a.mutation(api.questions.setUnsure, { questionId: next._id, behaviourId: watched[0], unsure: true }), "Entry not found"), "a deleted dog's question is gone");
+} else console.log("- asking itself is only checked on a local deployment");
+
 // Months of history, including entries older than a year.
 const old = Date.now() - 400 * 86_400_000;
 const oldMonth = new Date(old).toISOString().slice(0, 7);
@@ -351,6 +424,7 @@ const reads = [
   ["dayMarks.list (empty)", api.dayMarks.list, { dogId, from: "2001-01-01", to: "2001-01-31" }],
   ["trials.list", api.trials.list, { dogId }],
   ["foodChanges.list", api.foodChanges.list, { dogId }],
+  ["questions.latest", api.questions.latest, { dogId }],
 ];
 for (const [name, fn, args] of reads) assert(await rejects(outsider.query(fn, args), "Not allowed"), `outsider cannot read ${name}`);
 assert((await outsider.query(api.foods.all, {})).length === 0, "outsider sees none of the foods");
@@ -377,6 +451,7 @@ const writes = [
   ["foodChanges.remove", api.foodChanges.remove, { changeId: markerId }],
   ["medications.update", api.medications.update, { medicationId: medId, name: "x", end: null, startedOn: today }],
   ["behaviours.updateLog", api.behaviours.updateLog, { logId: pawsLog, severity: 0, at: Date.now() }],
+  ["questions.setSchedule", api.questions.setSchedule, { dogId, every: 0, time: "19:30" }],
   ["training.log", api.training.log, { commandId: sit, result: 2, at: hourAgo }],
 ];
 for (const [name, fn, args, reason] of writes) assert(await rejects(outsider.mutation(fn, args), reason ?? "Not allowed"), `outsider cannot use ${name}`);

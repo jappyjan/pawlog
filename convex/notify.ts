@@ -55,11 +55,19 @@ export const setActivityNotifications = mutation({
   },
 });
 
+export const setQuestionNotifications = mutation({
+  args: { enabled: v.boolean() },
+  handler: async (ctx, { enabled }) => {
+    const userId = await requireUser(ctx);
+    await ctx.db.patch(userId, { notifyQuestions: enabled });
+  },
+});
+
 /* ---------- Internal helpers used by the push action ---------- */
 
 export const subscriptionsFor = internalQuery({
-  args: { householdId: v.id("households"), exceptUserId: v.optional(v.id("users")), onlyActivity: v.optional(v.boolean()) },
-  handler: async (ctx, { householdId, exceptUserId, onlyActivity }) => {
+  args: { householdId: v.id("households"), exceptUserId: v.optional(v.id("users")), onlyActivity: v.optional(v.boolean()), onlyQuestions: v.optional(v.boolean()) },
+  handler: async (ctx, { householdId, exceptUserId, onlyActivity, onlyQuestions }) => {
     const members = await ctx.db
       .query("memberships")
       .withIndex("by_household", (q) => q.eq("householdId", householdId))
@@ -69,6 +77,7 @@ export const subscriptionsFor = internalQuery({
       if (m.userId === exceptUserId) continue;
       const u = await ctx.db.get(m.userId);
       if (onlyActivity && !u?.notifyActivity) continue;
+      if (onlyQuestions && u?.notifyQuestions === false) continue;
       const mine = await ctx.db
         .query("pushSubscriptions")
         .withIndex("by_user", (q) => q.eq("userId", m.userId))

@@ -9,8 +9,10 @@
  */
 
 import type * as analysis from "../analysis.js";
+import type * as asking from "../asking.js";
 import type * as auth from "../auth.js";
 import type * as behaviours from "../behaviours.js";
+import type * as crons from "../crons.js";
 import type * as dayMarks from "../dayMarks.js";
 import type * as documents from "../documents.js";
 import type * as dogs from "../dogs.js";
@@ -25,6 +27,7 @@ import type * as meals from "../meals.js";
 import type * as medications from "../medications.js";
 import type * as notify from "../notify.js";
 import type * as push from "../push.js";
+import type * as questions from "../questions.js";
 import type * as reminders from "../reminders.js";
 import type * as routines from "../routines.js";
 import type * as schedule from "../schedule.js";
@@ -40,8 +43,10 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   analysis: typeof analysis;
+  asking: typeof asking;
   auth: typeof auth;
   behaviours: typeof behaviours;
+  crons: typeof crons;
   dayMarks: typeof dayMarks;
   documents: typeof documents;
   dogs: typeof dogs;
@@ -56,6 +61,7 @@ declare const fullApi: ApiFromModules<{
   medications: typeof medications;
   notify: typeof notify;
   push: typeof push;
+  questions: typeof questions;
   reminders: typeof reminders;
   routines: typeof routines;
   schedule: typeof schedule;
