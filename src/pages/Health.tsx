@@ -22,8 +22,14 @@ export function Health() {
     <div className="space-y-4">
       <h1 className="text-2xl font-extrabold">{t("nav.health")}</h1>
       {/* Nothing is judged before the whole range has arrived. */}
-      {stats ? <Report stats={stats} /> : <p className="card p-4 text-sm text-muted" role="status">{t("common.loading")}</p>}
-      <Manage />
+      {stats ? (
+        <>
+          <Report stats={stats} />
+          <Manage />
+        </>
+      ) : (
+        <p className="card p-4 text-sm text-muted" role="status">{t("common.loading")}</p>
+      )}
     </div>
   );
 }

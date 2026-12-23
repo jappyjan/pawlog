@@ -42,7 +42,7 @@ function Row({ at, by, icon, title, detail, note, onClick }: { at: number; by: I
       <button type="button" onClick={onClick} className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition hover:bg-line/40">
         {icon}
         <span className="min-w-0 flex-1">
-          <span className="block break-words font-semibold">{title}<span className="font-normal text-muted"> · {detail}</span></span>
+          <span className="block hyphens-auto break-words font-semibold">{title}<span className="font-normal text-muted"> · {detail}</span></span>
           {note && <span className="block truncate text-sm text-muted">{note}</span>}
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
