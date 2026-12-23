@@ -281,8 +281,23 @@ assert(Math.abs((await tryOf(tryNow)).at - Date.now()) < 60_000 && (await tryOf(
 const tryPast = await b.mutation(api.training.log, { commandId: sit, result: 1, at: hourAgo });
 assert((await tryOf(tryPast)).at === hourAgo, "a try can be logged for earlier");
 const tryFuture = await a.mutation(api.training.log, { commandId: sit, result: 0, at: inAWeek });
-assert((await tryOf(tryFuture)).at <= Date.now() + 6 * 60_000, "a try can't be dated in the future");
+assert(Math.abs((await tryOf(tryFuture)).at - Date.now()) < 6 * 60_000, "a try can't be dated in the future");
 for (const at of [NaN, -Infinity, Infinity, Date.UTC(1970, 5, 1)]) assert(await rejects(a.mutation(api.training.log, { commandId: sit, result: 1, at }), badDate), `a try at ${at} is refused`);
+assert(await rejects(a.mutation(api.training.log, { commandId: sit, result: 1, notes: "x".repeat(1001) }), "That text is too long"), "a very long note on a try is refused");
+assert((await tryOf(tryPast)).byUserId !== (await tryOf(tryNow)).byUserId, "a try belongs to whoever logged it");
+await a.mutation(api.training.removeLog, { logId: tryPast });
+assert(!(await tryOf(tryPast)), "either of the two can delete a try");
+const down = await a.mutation(api.training.create, { dogId, name: "Down" });
+for (let i = 7; i > 0; i--) await a.mutation(api.training.log, { commandId: down, result: 2, at: hourAgo - i * 86_400_000 });
+const recent = (await b.query(api.training.list, { dogId, since: hourAgo })).logs;
+assert(recent.filter((l) => l.commandId === down).length === 5 && recent.filter((l) => l.commandId === sit).length === 2, "'since' gives newer tries and the last five of every command, each once");
+const row = [];
+for (const result of [0, 1, 2]) row.push(await a.mutation(api.training.log, { commandId: down, result, at: hourAgo }));
+for (const since of [undefined, hourAgo]) {
+  const same = (await b.query(api.training.list, { dogId, since })).logs.filter((l) => l.commandId === down && l.at === hourAgo);
+  assert(same.map((l) => l._id).join() === row.join(), `tries at the same time keep their order (${since ? "since" : "all"})`);
+}
+assert(recent.every((l, i) => !i || recent[i - 1].at <= l.at), "they come oldest first");
 
 const mild = await a.mutation(api.behaviours.log, { behaviourId: paws, severity: 1, at: hourAgo, notes: "evening" });
 const before = (await a.query(api.behaviours.list, { dogId })).logs.find((l) => l._id === mild);
@@ -294,9 +309,13 @@ assert(entry.severity === 3 && entry.at === hourAgo - 60_000 && entry.notes === 
 assert(["byUserId", "dogId", "householdId", "behaviourId"].every((k) => entry[k] === before[k]), "a corrected entry keeps its author, dog and behaviour");
 await b.mutation(api.behaviours.updateLog, { ...change, at: inAWeek, notes: " " });
 entry = await noted();
-assert(entry.at <= Date.now() + 6 * 60_000 && entry.notes === undefined, "a corrected entry can't move to the future, and an empty note clears it");
+assert(Math.abs(entry.at - Date.now()) < 6 * 60_000 && entry.notes === undefined, "a corrected entry can't move to the future, and an empty note clears it");
 for (const at of [NaN, -Infinity, Date.UTC(1970, 5, 1)]) assert(await rejects(a.mutation(api.behaviours.updateLog, { ...change, at }), badDate), `moving an entry to ${at} is refused`);
 assert(await rejects(a.mutation(api.behaviours.updateLog, { ...change, notes: "x".repeat(1001) }), "That text is too long"), "a very long note is refused");
+const barking = await a.mutation(api.behaviours.create, { dogId, name: "Barking" });
+for (const days of [3, 2]) await a.mutation(api.behaviours.log, { behaviourId: barking, severity: days, at: hourAgo - days * 86_400_000 });
+const latest = (await b.query(api.behaviours.list, { dogId, since: hourAgo })).logs.filter((l) => l.behaviourId === barking);
+assert(latest.length === 1 && latest[0].severity === 2, "'since' still gives every behaviour's latest entry");
 await a.mutation(api.behaviours.removeLog, { logId: mild });
 assert(await rejects(a.mutation(api.behaviours.updateLog, change), "Entry not found"), "a deleted entry can't be corrected");
 const pawsLog = (await a.query(api.behaviours.list, { dogId })).logs.find((l) => l.behaviourId === paws)._id;

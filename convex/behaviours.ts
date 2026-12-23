@@ -1,13 +1,16 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import { bounded, checkAt, clean, requireDog } from "./lib";
+import { bounded, checkAt, clean, MAX_LOGS, oldestFirst, requireDog } from "./lib";
 import { behaviourSeverity } from "./schema";
 
-/** All tracked behaviours of a dog plus every observation (oldest first); trends are computed on the client. */
+/**
+ * All tracked behaviours of a dog plus every observation (oldest first); trends are computed on the client.
+ * With `since` only the observations from then on, and the latest one of every active behaviour.
+ */
 export const list = query({
-  args: { dogId: v.id("dogs") },
-  handler: async (ctx, { dogId }) => {
+  args: { dogId: v.id("dogs"), since: v.optional(v.number()) },
+  handler: async (ctx, { dogId, since }) => {
     await requireDog(ctx, dogId);
     const behaviours = await ctx.db
       .query("behaviours")
@@ -15,9 +18,20 @@ export const list = query({
       .collect();
     const logs = await ctx.db
       .query("behaviourLogs")
-      .withIndex("by_dog_at", (q) => q.eq("dogId", dogId))
-      .collect();
-    return { behaviours, logs };
+      .withIndex("by_dog_at", (q) => (since === undefined ? q.eq("dogId", dogId) : q.eq("dogId", dogId).gte("at", since)))
+      .order("desc")
+      .take(MAX_LOGS);
+    if (since !== undefined)
+      for (const { _id, archived } of behaviours)
+        if (!archived)
+          logs.push(
+            ...(await ctx.db
+              .query("behaviourLogs")
+              .withIndex("by_behaviour_at", (q) => q.eq("behaviourId", _id))
+              .order("desc")
+              .take(1)),
+          );
+    return { behaviours, logs: oldestFirst(logs) };
   },
 });
 

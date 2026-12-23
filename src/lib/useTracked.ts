@@ -15,11 +15,15 @@ function group<T, K>(list: T[], key: (x: T) => K) {
   return out;
 }
 
-/** The dog's behaviours and commands with all their entries, oldest first. `loaded` is false until both are here. */
-export function useTracked() {
+/**
+ * The dog's behaviours and commands with all their entries, oldest first. `loaded` is false until both are here.
+ * With `since` only the entries from then on, and what logging another one shows: the last rating of
+ * every behaviour and the last five tries of every command.
+ */
+export function useTracked(since?: number) {
   const { dog } = useApp();
-  const b = useQuery(api.behaviours.list, { dogId: dog._id });
-  const c = useQuery(api.training.list, { dogId: dog._id });
+  const b = useQuery(api.behaviours.list, { dogId: dog._id, since });
+  const c = useQuery(api.training.list, { dogId: dog._id, since });
   return useMemo(() => {
     const byBehaviour = group<BehaviourLog, string>(b?.logs ?? [], (l) => l.behaviourId);
     const byCommand = group<TrainingLog, string>(c?.logs ?? [], (l) => l.commandId);

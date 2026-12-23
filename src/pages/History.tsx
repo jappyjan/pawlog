@@ -4,6 +4,7 @@ import { usePaginatedQuery, useQuery } from "convex/react";
 import { Plus } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
+import { EARLIEST_DAY } from "../../convex/limits";
 import { useApp } from "../lib/app";
 import { EVENT_META, eventTypeLabel, type EventType } from "../lib/events";
 import { historyDays } from "../lib/dayLog";
@@ -80,7 +81,10 @@ function List({ toggle }: { toggle: ReactNode }) {
   );
   const days = loading ? [] : own ? all.slice(0, ownDays) : all;
   const dayKey = (ts: number) => fmt(ts, "yyyy-MM-dd");
-  const marks = useQuery(api.dayMarks.list, !filter && days.length ? { dogId: dog._id, from: dayKey(days.at(-1)!.day), to: dayKey(days[0].day) } : "skip");
+  // Only for days that can be marked: the query fails for a mistyped year ("0202"), and that would blank the page.
+  const from = days.length ? dayKey(days.at(-1)!.day) : EARLIEST_DAY;
+  const range = { from: from < EARLIEST_DAY ? EARLIEST_DAY : from, to: days.length ? dayKey(Math.min(days[0].day, now)) : "" };
+  const marks = useQuery(api.dayMarks.list, !filter && range.from <= range.to ? { dogId: dog._id, ...range } : "skip");
   const pick = (f?: Filter) => {
     setOwnDays(OWN_DAYS);
     setParams(f ? { only: f } : {}, { replace: true });
@@ -123,7 +127,7 @@ function List({ toggle }: { toggle: ReactNode }) {
               <span className="font-medium">{summary(d.events)}</span>
             </h2>
             {/* Neither a filtered list nor a day that is only partly loaded can tell that a day has no meals. */}
-            {!filter && marks && d.day <= now && (d.complete || hasMeals) && (
+            {!filter && marks && d.day <= now && dayKey(d.day) >= EARLIEST_DAY && (d.complete || hasMeals) && (
               <div className="px-2 pb-1">
                 <MarkDay day={dayKey(d.day)} marked={marks.includes(dayKey(d.day))} hasMeals={hasMeals} />
               </div>
@@ -138,7 +142,7 @@ function List({ toggle }: { toggle: ReactNode }) {
       )}
       {!own && status === "LoadingMore" && <p className="text-center text-muted">{t("common.loading")}</p>}
 
-      <EntrySheet open={sheet !== null} onClose={() => setSheet(null)} event={sheet?.event} past />
+      <EntrySheet tracked={tracked} open={sheet !== null} onClose={() => setSheet(null)} event={sheet?.event} past />
       <EditLogSheets entry={edit} tracked={tracked} onClose={() => setEdit(null)} />
     </div>
   );

@@ -93,6 +93,15 @@ export function bounded(text: string | undefined, max: number) {
   return t || undefined;
 }
 
+/**
+ * A query may return no array longer than 8192 and fails beyond that. With more entries than
+ * this, the oldest are left out.
+ */
+export const MAX_LOGS = 8000;
+
+/** Entries found in more than one way: each once, oldest first, and in the order they were logged when that was for the same minute. */
+export const oldestFirst = <T extends { _id: string; at: number; _creationTime: number }>(logs: T[]) => [...new Map(logs.map((l) => [l._id, l])).values()].sort((a, b) => a.at - b.at || a._creationTime - b._creationTime);
+
 /** When something was logged for. A few minutes of clock skew is fine; anything later is a typo. */
 export function checkAt(at: number) {
   if (!Number.isFinite(at) || at < EARLIEST_AT) throw new ConvexError("That date doesn't exist");

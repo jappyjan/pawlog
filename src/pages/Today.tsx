@@ -5,6 +5,7 @@ import { Check, ChevronRight, Footprints, Plus, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
+import { DEFAULT_WALK_GOAL } from "../lib/analysis/thresholds";
 import { useApp } from "../lib/app";
 import { useNow } from "../lib/useNow";
 import { nextLocalDay, onDay } from "../lib/dayLog";
@@ -34,7 +35,9 @@ export function Today() {
   const day = fmt(dayStart, "yyyy-MM-dd");
   const marks = useQuery(api.dayMarks.list, { dogId: dog._id, from: day, to: day });
 
-  const tracked = useTracked();
+  // Not the whole history on the start page. Kept past midnight, so that an open form is not reloaded.
+  const [loadedFrom] = useState(dayStart);
+  const tracked = useTracked(loadedFrom);
   const ratings = onDay(tracked.behaviourLogs, dayStart);
   const tries = onDay(tracked.trainingLogs, dayStart);
 
@@ -60,7 +63,7 @@ export function Today() {
 
   const walksToday = today?.filter((e) => e.type === "walk") ?? [];
   const walkMinutes = walksToday.reduce((s, e) => s + (e.durationMin ?? 0), 0);
-  const goal = dog.walkGoalPerDay ?? 3;
+  const goal = dog.walkGoalPerDay ?? DEFAULT_WALK_GOAL;
   const medName = (id: string) => meds && (meds.find((m) => m._id === id)?.name ?? t("factor.deletedMed"));
   const endOfToday = nextLocalDay(dayStart);
   const dueToday = (reminders ?? []).filter((r) => r.dueAt < endOfToday && (!r.dogId || r.dogId === dog._id));
@@ -212,7 +215,7 @@ export function Today() {
         )}
       </section>
 
-      <EntrySheet open={sheet !== null} onClose={() => setSheet(null)} initialType={sheet?.type} event={sheet?.event} />
+      <EntrySheet tracked={tracked} open={sheet !== null} onClose={() => setSheet(null)} initialType={sheet?.type} event={sheet?.event} />
       <EditLogSheets entry={edit} tracked={tracked} onClose={() => setEdit(null)} />
       <FinishWalkSheet open={finishOpen} onClose={() => setFinishOpen(false)} />
     </div>

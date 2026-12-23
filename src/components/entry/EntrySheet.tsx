@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import type { EventType } from "../../lib/events";
-import { useTracked, type Tracked } from "../../lib/useTracked";
+import type { Tracked } from "../../lib/useTracked";
 import { EventForm, EventSheet, kindLabel, useFormStart } from "../EventSheet";
 import { FoodChangeForm } from "../FoodChangeSheet";
 import { Sheet } from "../Sheet";
@@ -13,19 +13,18 @@ import { BehaviourStep, NewStep, TrainingStep } from "./steps";
  * The one place to add anything: first what, then its form. Editing an `event` and opening
  * one kind directly (`initialType`) skip the choice.
  */
-export function EntrySheet({ open, onClose, initialType, event, past }: { open: boolean; onClose: () => void; initialType?: EventType; event?: Doc<"events">; /** Forms start with a date and time. */ past?: boolean }) {
+export function EntrySheet({ tracked, open, onClose, initialType, event, past }: { tracked: Tracked; open: boolean; onClose: () => void; initialType?: EventType; event?: Doc<"events">; /** Forms start with a date and time. */ past?: boolean }) {
   const direct = !!event || !!initialType;
   return (
     <>
       <EventSheet open={open && direct} onClose={onClose} initialType={initialType} event={event} past={past} />
-      <AnySheet open={open && !direct} onClose={onClose} past={past} />
+      <AnySheet tracked={tracked} open={open && !direct} onClose={onClose} past={past} />
     </>
   );
 }
 
-function AnySheet({ open, onClose, past }: { open: boolean; onClose: () => void; past?: boolean }) {
+function AnySheet({ tracked, open, onClose, past }: { tracked: Tracked; open: boolean; onClose: () => void; past?: boolean }) {
   const { t } = useTranslation();
-  const tracked = useTracked();
   useFormStart(open);
   const [picked, setStep] = useState<Step | null>(null);
   const [wasOpen, setWasOpen] = useState(open);
