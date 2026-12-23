@@ -77,6 +77,13 @@ export function askedDay({ day, timezone }: AskedDay, now: number): "today" | "y
   return age === 0 ? "today" : age === 1 ? "yesterday" : null;
 }
 
+/** What became of a question for one person: "over" also when nothing is left to ask about. */
+export function questionState(day: ReturnType<typeof askedDay>, rows: { severity: number | null; unsure: boolean }[]) {
+  if (!day || !rows.length) return "over";
+  if (rows.some((r) => r.severity === null && !r.unsure)) return "open";
+  return rows.some((r) => r.severity !== null) ? "answered" : "skipped";
+}
+
 /** When an answer given now counts for: always on the asked day. */
 export const answerAt = (q: AskedDay, now: number) => (askedDay(q, now) === "today" ? now : q.at);
 

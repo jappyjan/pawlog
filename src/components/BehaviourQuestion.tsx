@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { useTranslation } from "react-i18next";
-import { answerAt, askedDay } from "../../convex/asking";
+import { answerAt, askedDay, questionState } from "../../convex/asking";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { useApp } from "../lib/app";
@@ -9,18 +9,17 @@ import { severityLabel, type Severity } from "../lib/behaviours";
 import { errorMessage } from "../lib/format";
 import { useLogger } from "../lib/useLogger";
 import { useNow } from "../lib/useNow";
-import { useTooSoon } from "../lib/useTooSoon";
 import { SeverityButtons } from "./entry/RateButtons";
 import { useToast } from "./Toast";
 
-/** Long enough to notice that the card pushed down what one was about to tap. */
-const NOTICE_MS = 500;
+const OVER = { answered: "ask.alreadyAnswered", skipped: "ask.allSkipped", over: "ask.over" } as const;
 
 /**
  * The app's question about the behaviours, until everything in it is handled. Someone who
  * came for it (`cameFor`, from the notification) is taken to it, or told that it is over.
+ * `onMove`: the card came, went or asks something else, so other things are under the finger now.
  */
-export function BehaviourQuestion({ cameFor, onShown }: { cameFor: boolean; onShown: () => void }) {
+export function BehaviourQuestion({ cameFor, onShown, onMove }: { cameFor: boolean; onShown: () => void; onMove: () => void }) {
   const { dog } = useApp();
   const { t } = useTranslation();
   const toast = useToast();
@@ -28,23 +27,28 @@ export function BehaviourQuestion({ cameFor, onShown }: { cameFor: boolean; onSh
   const question = useQuery(api.questions.latest, { dogId: dog._id });
   const day = question && askedDay(question, now);
   const rows = (day && question?.behaviours) || [];
-  const open = rows.some((b) => b.severity === null && !b.unsure);
+  const state = questionState(day || null, rows);
+  const open = state === "open";
 
-  const tooSoon = useTooSoon(open && question?._id, NOTICE_MS);
+  const shown = open && question ? question._id : null;
+  const before = useRef<typeof shown>(null);
+  useLayoutEffect(() => {
+    if (shown !== before.current) onMove();
+    before.current = shown;
+  }, [shown, onMove]);
 
   const card = useRef<HTMLElement>(null);
   const loaded = question !== undefined;
-  const over = rows.some((b) => b.severity !== null) ? "ask.alreadyAnswered" : rows.length ? "ask.allSkipped" : "ask.over";
   useEffect(() => {
     if (!cameFor || !loaded) return;
-    if (open) card.current?.scrollIntoView({ block: "center" });
-    else toast({ text: t(over) });
+    if (state === "open") card.current?.scrollIntoView({ block: "center" });
+    else toast({ text: t(OVER[state]) });
     onShown();
-  }, [cameFor, loaded, open, over, onShown, toast, t]);
+  }, [cameFor, loaded, state, onShown, toast, t]);
 
   if (!question || !day || !open) return null;
   return (
-    <section ref={card} className="card space-y-4 border-brand/40 p-4" aria-labelledby="ask-title" onClickCapture={(e) => tooSoon() && e.stopPropagation()}>
+    <section ref={card} className="card space-y-4 border-brand/40 p-4" aria-labelledby="ask-title">
       <h2 id="ask-title" className="font-bold">{t(`ask.${day}`)}</h2>
       {/* Handled rows stay where they are, so that nothing moves under the finger. */}
       {rows.map((b) => (

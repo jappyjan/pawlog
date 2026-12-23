@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link, useSearchParams } from "react-router";
 import { Check, ChevronRight, Footprints, Plus, X } from "lucide-react";
@@ -20,6 +20,9 @@ import { FinishWalkSheet } from "../components/WalkSheet";
 import { useToast } from "../components/Toast";
 import { EVENT_META, type EventType } from "../lib/events";
 import { kcalOf } from "../lib/nutrition";
+
+/** Long enough to notice that something else is under the finger now. */
+const NOTICE_MS = 500;
 
 export function Today() {
   const { dog, dogs, setDogId, memberName } = useApp();
@@ -51,6 +54,15 @@ export function Today() {
   const [finishOpen, setFinishOpen] = useState(false);
   const [cameToAnswer, setCameToAnswer] = useState(false);
   const questionShown = useCallback(() => setCameToAnswer(false), []);
+  // A tap right after the question came, changed or went was aimed at what was there before.
+  const movedAt = useRef(-Infinity);
+  const moved = useCallback(() => void (movedAt.current = performance.now()), []);
+  const ignoreEarlyTap = (e: MouseEvent) => {
+    // React also reports taps in the dialogs here, which stay where they are.
+    if (performance.now() - movedAt.current >= NOTICE_MS || !e.currentTarget.contains(e.target as Node)) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
 
   // PWA shortcut /?quick=walk starts a walk; /?log=<type> (e.g. from a routine push) opens its form; /?add=1 the choice of everything;
   // /?ask=<dogId>, from the push asking about behaviours, that dog's question.
@@ -82,8 +94,8 @@ export function Today() {
   const kcalGoal = dog.kcalGoalPerDay;
 
   return (
-    <div className="space-y-5">
-      <BehaviourQuestion key={dog._id} cameFor={cameToAnswer} onShown={questionShown} />
+    <div className="space-y-5" onClickCapture={ignoreEarlyTap}>
+      <BehaviourQuestion key={dog._id} cameFor={cameToAnswer} onShown={questionShown} onMove={moved} />
 
       {dog.walkStartedAt ? (
         <section className="card flex flex-wrap items-center gap-3 border-emerald-500/40 bg-emerald-500/10 p-4" aria-label={t("today.walkInProgress")}>

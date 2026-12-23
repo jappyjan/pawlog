@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { afterAsking, answerAt, askedDay, askSettingOf, ASK_TIMES, dayBounds, dayIn, DEFAULT_ASK, isDue, LATEST_MS, pickBehaviours, questionText, type AskSetting, type Candidate, type Turn } from "../../convex/asking";
+import { afterAsking, answerAt, askedDay, askSettingOf, ASK_TIMES, dayBounds, dayIn, DEFAULT_ASK, isDue, LATEST_MS, pickBehaviours, questionState, questionText, type AskSetting, type Candidate, type Turn } from "../../convex/asking";
 
 const TZ = "Europe/Berlin";
 const at = (iso: string) => Date.parse(iso);
@@ -122,6 +122,15 @@ test("a question is open until the end of the next day, and answers count for it
   }
   expect(askedDay(q, at("2026-06-12T00:00:00+02:00"))).toBeNull();
   expect(askedDay({ ...q, day: "2026-12-31" }, at("2027-01-01T10:00:00+01:00"))).toBe("yesterday");
+});
+
+test("a question is open until everything in it is handled", () => {
+  const [open, mild, unsure] = [{ severity: null, unsure: false }, { severity: 0, unsure: false }, { severity: null, unsure: true }];
+  expect(questionState("today", [mild, unsure, open])).toBe("open");
+  expect(questionState("yesterday", [unsure, mild])).toBe("answered");
+  expect(questionState("today", [unsure, unsure])).toBe("skipped");
+  expect(questionState("today", [])).toBe("over");
+  expect(questionState(null, [open])).toBe("over");
 });
 
 test("names keep their capitals where they need them, and are cut between characters", () => {
