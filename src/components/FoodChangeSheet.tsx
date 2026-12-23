@@ -19,12 +19,12 @@ export function FoodChangeSheet({ open, onClose, marker }: { open: boolean; onCl
   const { t } = useTranslation();
   return (
     <Sheet open={open} onClose={onClose} title={marker ? t("switches.editTitle") : t("switches.add")}>
-      {open && <Form key={marker?.id ?? "new"} marker={marker} onDone={onClose} />}
+      {open && <FoodChangeForm key={marker?.id ?? "new"} marker={marker} onDone={onClose} />}
     </Sheet>
   );
 }
 
-function Form({ marker, onDone }: { marker?: Marker; onDone: () => void }) {
+export function FoodChangeForm({ marker, onDone }: { marker?: Marker; onDone: () => void }) {
   const { dog } = useApp();
   const { t } = useTranslation();
   const { save, busy } = useSave(onDone);

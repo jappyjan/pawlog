@@ -7,11 +7,14 @@ import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
 import { useApp } from "../lib/app";
 import { useNow } from "../lib/useNow";
+import { nextLocalDay, onDay } from "../lib/dayLog";
 import { fmt, since, startOfLocalDay, time } from "../lib/format";
+import { useTracked } from "../lib/useTracked";
 import { MarkDay } from "../components/MarkDay";
-import { EventSheet } from "../components/EventSheet";
+import { EntrySheet } from "../components/entry/EntrySheet";
+import { EditLogSheets } from "../components/log/EditLogSheets";
+import { LogRows, type LogEntry } from "../components/log/LogRows";
 import { FinishWalkSheet } from "../components/WalkSheet";
-import { EventRow } from "../components/EventRow";
 import { useToast } from "../components/Toast";
 import { EVENT_META, type EventType } from "../lib/events";
 import { kcalOf } from "../lib/nutrition";
@@ -31,18 +34,25 @@ export function Today() {
   const day = fmt(dayStart, "yyyy-MM-dd");
   const marks = useQuery(api.dayMarks.list, { dogId: dog._id, from: day, to: day });
 
+  const tracked = useTracked();
+  const ratings = onDay(tracked.behaviourLogs, dayStart);
+  const tries = onDay(tracked.trainingLogs, dayStart);
+
   const startWalk = useMutation(api.dogs.startWalk);
   const cancelWalk = useMutation(api.dogs.cancelWalk);
   const complete = useMutation(api.reminders.complete);
 
   const [sheet, setSheet] = useState<{ type?: EventType; event?: Doc<"events"> } | null>(null);
+  const [edit, setEdit] = useState<LogEntry | null>(null);
   const [finishOpen, setFinishOpen] = useState(false);
 
-  // PWA shortcut /?quick=walk starts a walk; /?log=<type> (e.g. from a routine push) opens the composer.
+  // PWA shortcut /?quick=walk starts a walk; /?log=<type> (e.g. from a routine push) opens its form; /?add=1 the choice of everything.
   useEffect(() => {
     const quick = params.get("quick");
     const logType = params.get("log");
-    if (!quick && !logType) return;
+    const add = params.get("add") === "1";
+    if (!quick && !logType && !add) return;
+    if (add) setSheet({});
     if (quick === "walk" && !dog.walkStartedAt) void startWalk({ dogId: dog._id });
     if (logType && logType in EVENT_META) setSheet({ type: logType as EventType });
     setParams({}, { replace: true });
@@ -52,7 +62,7 @@ export function Today() {
   const walkMinutes = walksToday.reduce((s, e) => s + (e.durationMin ?? 0), 0);
   const goal = dog.walkGoalPerDay ?? 3;
   const medName = (id: string) => meds && (meds.find((m) => m._id === id)?.name ?? t("factor.deletedMed"));
-  const endOfToday = dayStart + 86_400_000;
+  const endOfToday = nextLocalDay(dayStart);
   const dueToday = (reminders ?? []).filter((r) => r.dueAt < endOfToday && (!r.dogId || r.dogId === dog._id));
   const mealsToday = today?.filter((e) => e.type === "meal") ?? [];
   const kcalToday = kcalOf(mealsToday);
@@ -193,20 +203,17 @@ export function Today() {
       {/* Timeline */}
       <section className="card p-2">
         <h2 className="px-2 pb-1 pt-2 font-bold">{t("today.log")}</h2>
-        {today === undefined ? (
+        {today === undefined || !tracked.loaded ? (
           <p className="p-4 text-sm text-muted">{t("common.loading")}</p>
-        ) : today.length === 0 ? (
+        ) : today.length + ratings.length + tries.length === 0 ? (
           <p className="p-4 text-sm text-muted">{t("today.empty")}</p>
         ) : (
-          <ul>
-            {today.map((e) => (
-              <EventRow key={e._id} e={e} medName={medName} onClick={() => setSheet({ event: e })} />
-            ))}
-          </ul>
+          <LogRows events={today} behaviour={ratings} training={tries} tracked={tracked} medName={medName} onOpen={(x) => ("event" in x ? setSheet(x) : setEdit(x))} />
         )}
       </section>
 
-      <EventSheet open={sheet !== null} onClose={() => setSheet(null)} initialType={sheet?.type} event={sheet?.event} />
+      <EntrySheet open={sheet !== null} onClose={() => setSheet(null)} initialType={sheet?.type} event={sheet?.event} />
+      <EditLogSheets entry={edit} tracked={tracked} onClose={() => setEdit(null)} />
       <FinishWalkSheet open={finishOpen} onClose={() => setFinishOpen(false)} />
     </div>
   );

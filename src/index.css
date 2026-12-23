@@ -64,6 +64,14 @@ body {
   overscroll-behavior-y: none;
 }
 
+:where(button, a, summary):focus-visible { outline: 3px solid var(--color-brand); outline-offset: 2px; }
+/* A fieldset is otherwise as wide as its longest row and lets a sheet scroll sideways. */
+fieldset { min-width: 0; }
+/* A try that was just logged. */
+.pop { animation: pop 0.28s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes pop { from { scale: .6; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pop { animation: none; } }
+
 .pt-safe { padding-top: env(safe-area-inset-top); }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 

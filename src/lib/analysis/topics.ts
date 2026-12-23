@@ -1,11 +1,11 @@
-import { addDays, dayOf, dayRange, type Day } from "./dates";
+import { addDays, dayOf, dayRange, diffDays, type Day } from "./dates";
 import type { Days } from "./days";
 import { windowsAround } from "./beforeAfter";
 import { compareBehaviour, compareCalories, compareStool, compareWalking, compareWeight, looseShare, type Change, type Comparison } from "./compare";
 import { averageIntake, feedingVerdict, feedingWindow, intakeBetween, treatLimit, type FeedingVerdict, type Intake } from "./feeding";
 import { metricValue, stat, type Stat } from "./metrics";
 import { stoolScoreOf, stoolWarning } from "./stool";
-import { activity, behaviourRow, stoolRow, type Status } from "./summary";
+import { activity, behaviourRow, stoolRow, summarySpans, type Status } from "./summary";
 import {
   BEHAVIOUR_HIGH,
   BEHAVIOUR_MUCH,
@@ -54,7 +54,7 @@ type Base<K extends TopicKind> = {
   /** Good or bad news; null when there is nothing to compare with. */
   change: Trend;
 };
-export type BehaviourTopic = Base<"behaviour"> & { name: string; before: Stat; after: Stat; againstBaseline: boolean; much: boolean; high: boolean };
+export type BehaviourTopic = Base<"behaviour"> & { name: string; before: Stat; after: Stat; againstBaseline: boolean; /** Length of the period "now" stands for. */ days: number; much: boolean; high: boolean };
 export type StoolReason = "blood" | "worms" | "black" | "red" | "veryLoose";
 export type StoolTopic = Base<"stool"> & {
   before: Stat;
@@ -105,8 +105,9 @@ export function stoolWarningIn({ entries, timeZone, today }: Pick<TopicInput, "e
 
 function behaviourTopic({ days, today, trial }: TopicInput, { id, name }: { id: string; name: string }): BehaviourTopic {
   const { before, after, change, status, againstBaseline } = behaviourRow(days, id, today, trial);
+  const { current } = summarySpans(today, trial);
   const delta = before.avg === null || after.avg === null ? 0 : Math.abs(before.avg - after.avg);
-  return { id, kind: "behaviour", name, status, change: change as Trend, before, after, againstBaseline, much: delta >= BEHAVIOUR_MUCH - 1e-9, high: after.avg !== null && after.avg >= BEHAVIOUR_HIGH };
+  return { id, kind: "behaviour", name, status, change: change as Trend, before, after, againstBaseline, days: diffDays(current.from, current.to) + 1, much: delta >= BEHAVIOUR_MUCH - 1e-9, high: after.avg !== null && after.avg >= BEHAVIOUR_HIGH };
 }
 
 function stoolTopic(input: TopicInput): StoolTopic {

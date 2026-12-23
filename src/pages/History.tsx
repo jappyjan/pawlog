@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { Plus } from "lucide-react";
@@ -6,17 +6,23 @@ import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
 import { useApp } from "../lib/app";
 import { EVENT_META, eventTypeLabel, type EventType } from "../lib/events";
-import { dayLabel, startOfLocalDay } from "../lib/format";
-import { EventRow } from "../components/EventRow";
-import { EventSheet } from "../components/EventSheet";
+import { historyDays } from "../lib/dayLog";
+import { dayLabel, fmt } from "../lib/format";
+import { EntrySheet } from "../components/entry/EntrySheet";
+import { EditLogSheets } from "../components/log/EditLogSheets";
+import { LogRows, type LogEntry } from "../components/log/LogRows";
 import { useTranslation } from "react-i18next";
 import { MarkDay } from "../components/MarkDay";
-import { fmt } from "../lib/format";
 import { useNow } from "../lib/useNow";
+import { useTracked } from "../lib/useTracked";
 
 const Calendar = lazy(() => import("../components/calendar/Calendar").then((m) => ({ default: m.Calendar })));
 
-const FILTERS: (EventType | undefined)[] = [undefined, "walk", "pee", "poop", "meal", "medication", "weight", "vet", "symptom", "note"];
+const TYPES = ["walk", "pee", "poop", "meal", "medication", "weight", "vet", "symptom", "note"] as const satisfies EventType[];
+const FILTERS = ["behaviour", "training", ...TYPES] as const;
+type Filter = (typeof FILTERS)[number];
+/** Behaviour and training are all loaded at once; so many days of them are shown at a time. */
+const OWN_DAYS = 14;
 
 export function History() {
   const { t } = useTranslation();
@@ -48,21 +54,38 @@ function List({ toggle }: { toggle: ReactNode }) {
   const { dog } = useApp();
   const { t } = useTranslation();
   const now = useNow(60_000);
-  const [type, setType] = useState<EventType | undefined>();
+  // The filter lives in the address, so other pages can link to it.
+  const [params, setParams] = useSearchParams();
+  const filter: Filter | undefined = FILTERS.find((f) => f === params.get("only"));
+  const own = filter === "behaviour" || filter === "training" ? filter : null;
+  const type = own ? undefined : (filter as EventType | undefined);
+  const [ownDays, setOwnDays] = useState(OWN_DAYS);
   const [sheet, setSheet] = useState<{ event?: Doc<"events"> } | null>(null);
+  const [edit, setEdit] = useState<LogEntry | null>(null);
+  const tracked = useTracked();
   const meds = useQuery(api.medications.list, { dogId: dog._id });
-  const { results, status, loadMore } = usePaginatedQuery(api.events.list, { dogId: dog._id, type }, { initialNumItems: 50 });
+  const { results, status, loadMore } = usePaginatedQuery(api.events.list, own ? "skip" : { dogId: dog._id, type }, { initialNumItems: 50 });
   const medName = (id: string) => meds && (meds.find((m) => m._id === id)?.name ?? t("factor.deletedMed"));
 
-  const groups: { day: number; items: Doc<"events">[] }[] = [];
-  for (const e of results) {
-    const day = startOfLocalDay(e.at);
-    const g = groups.at(-1);
-    if (g?.day === day) g.items.push(e);
-    else groups.push({ day, items: [e] });
-  }
+  const loading = (!own && status === "LoadingFirstPage") || (!type && !tracked.loaded);
+  const all = useMemo(
+    () =>
+      historyDays({
+        events: own ? [] : results,
+        behaviour: !filter || own === "behaviour" ? tracked.behaviourLogs : [],
+        training: !filter || own === "training" ? tracked.trainingLogs : [],
+        exhausted: !!own || status === "Exhausted",
+      }),
+    [results, status, tracked, filter, own],
+  );
+  const days = loading ? [] : own ? all.slice(0, ownDays) : all;
   const dayKey = (ts: number) => fmt(ts, "yyyy-MM-dd");
-  const marks = useQuery(api.dayMarks.list, groups.length ? { dogId: dog._id, from: dayKey(groups.at(-1)!.day), to: dayKey(groups[0].day) } : "skip");
+  const marks = useQuery(api.dayMarks.list, !filter && days.length ? { dogId: dog._id, from: dayKey(days.at(-1)!.day), to: dayKey(days[0].day) } : "skip");
+  const pick = (f?: Filter) => {
+    setOwnDays(OWN_DAYS);
+    setParams(f ? { only: f } : {}, { replace: true });
+  };
+  const label = (f: Filter) => (f === "behaviour" ? `🐾 ${t("entry.behaviour")}` : f === "training" ? `🎓 ${t("training.title")}` : `${EVENT_META[f].emoji} ${eventTypeLabel(f)}`);
 
   return (
     <div className="space-y-4">
@@ -74,42 +97,42 @@ function List({ toggle }: { toggle: ReactNode }) {
       </div>
       {toggle}
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
-        {FILTERS.map((f) => (
-          <button key={f ?? "all"} type="button" onClick={() => setType(f)} className={`chip shrink-0 ${type === f ? "chip-on" : ""}`} aria-pressed={type === f}>
-            {f ? <>{EVENT_META[f].emoji} {eventTypeLabel(f)}</> : t("history.all")}
+        {[undefined, ...FILTERS].map((f) => (
+          <button key={f ?? "all"} type="button" onClick={() => pick(f)} className={`chip shrink-0 ${filter === f ? "chip-on" : ""}`} aria-pressed={filter === f}>
+            {f ? label(f) : t("history.all")}
           </button>
         ))}
       </div>
 
-      {status === "LoadingFirstPage" && <p className="text-muted">{t("common.loading")}</p>}
-      {status !== "LoadingFirstPage" && results.length === 0 && <p className="card p-6 text-center text-muted">{t("history.empty")}</p>}
+      {loading && <p className="text-muted">{t("common.loading")}</p>}
+      {!loading && days.length === 0 && <p className="card p-6 text-center text-muted">{t("history.empty")}</p>}
 
-      {groups.map((g) => (
-        <section key={g.day} className="card p-2">
-          <h2 className="flex justify-between px-2 pb-1 pt-2 text-sm font-bold text-muted">
-            <span>{dayLabel(g.day)}</span>
-            <span className="font-medium">{summary(g.items)}</span>
-          </h2>
-          {/* Neither a filtered list nor a day that is only partly loaded can tell that a day has no meals. */}
-          {!type && marks && g.day <= now && (status === "Exhausted" || g !== groups.at(-1) || g.items.some((e) => e.type === "meal")) && (
-            <div className="px-2 pb-1">
-              <MarkDay day={dayKey(g.day)} marked={marks.includes(dayKey(g.day))} hasMeals={g.items.some((e) => e.type === "meal")} />
-            </div>
-          )}
-          <ul>
-            {g.items.map((e) => (
-              <EventRow key={e._id} e={e} medName={medName} onClick={() => setSheet({ event: e })} />
-            ))}
-          </ul>
-        </section>
-      ))}
+      {days.map((d) => {
+        const hasMeals = d.events.some((e) => e.type === "meal");
+        return (
+          <section key={d.day} className="card p-2">
+            <h2 className="flex justify-between gap-2 px-2 pb-1 pt-2 text-sm font-bold text-muted">
+              <span>{dayLabel(d.day)}</span>
+              <span className="font-medium">{summary(d.events)}</span>
+            </h2>
+            {/* Neither a filtered list nor a day that is only partly loaded can tell that a day has no meals. */}
+            {!filter && marks && d.day <= now && (d.complete || hasMeals) && (
+              <div className="px-2 pb-1">
+                <MarkDay day={dayKey(d.day)} marked={marks.includes(dayKey(d.day))} hasMeals={hasMeals} />
+              </div>
+            )}
+            <LogRows events={d.events} behaviour={d.behaviour} training={d.training} tracked={tracked} medName={medName} onOpen={(x) => ("event" in x ? setSheet(x) : setEdit(x))} />
+          </section>
+        );
+      })}
 
-      {status === "CanLoadMore" && (
-        <button type="button" className="btn-ghost w-full" onClick={() => loadMore(50)}>{t("history.loadMore")}</button>
+      {(own ? all.length > ownDays : status === "CanLoadMore") && !loading && (
+        <button type="button" className="btn-ghost w-full" onClick={() => (own ? setOwnDays((n) => n + OWN_DAYS) : loadMore(50))}>{t("history.loadMore")}</button>
       )}
-      {status === "LoadingMore" && <p className="text-center text-muted">{t("common.loading")}</p>}
+      {!own && status === "LoadingMore" && <p className="text-center text-muted">{t("common.loading")}</p>}
 
-      <EventSheet open={sheet !== null} onClose={() => setSheet(null)} event={sheet?.event} past />
+      <EntrySheet open={sheet !== null} onClose={() => setSheet(null)} event={sheet?.event} past />
+      <EditLogSheets entry={edit} tracked={tracked} onClose={() => setEdit(null)} />
     </div>
   );
 }

@@ -81,6 +81,8 @@ export type WeightState =
 export type WeightVerdict = WeightTrend & {
   state: WeightState;
   position: Position;
+  /** What is left until the range is reached, whichever way the weight moves; null in it or without one. */
+  toGoKg: number | null;
   /** Days from the last weigh-in until the range is reached; only when moving toward it. */
   etaDays: number | null;
   etaDay: Day | null;
@@ -129,12 +131,11 @@ export function weightVerdict(weighins: WeighDay[], goalSet: Goal, today: Day): 
     else state = (t.trend === "falling") === (position === "above") ? "onTrack" : "wrongWay";
   } else state = t.trend === "unknown" ? "fewData" : "noGoal";
 
-  // Distance to the nearest edge of the range, if the trend leads there.
+  // Distance to the nearest edge of the range, and the time it takes if the trend leads there.
+  const edge = position === "above" ? (goalSet.maxKg ?? goalSet.minKg!) : position === "below" ? (goalSet.minKg ?? goalSet.maxKg!) : null;
+  const toGoKg = edge === null || t.currentKg === null ? null : Math.abs(edge - t.currentKg);
   let etaDays: number | null = null;
-  if (state === "onTrack" && position !== null && position !== "in" && t.perWeekKg !== null && t.currentKg !== null) {
-    const edge = position === "above" ? (goalSet.maxKg ?? goalSet.minKg!) : (goalSet.minKg ?? goalSet.maxKg!);
-    etaDays = Math.ceil(((edge - t.currentKg) / t.perWeekKg) * 7 - 1e-6);
-  }
+  if (state === "onTrack" && toGoKg !== null && t.perWeekKg) etaDays = Math.ceil((toGoKg / Math.abs(t.perWeekKg)) * 7 - 1e-6);
   const overAYear = etaDays !== null && etaDays > MAX_ETA_DAYS;
   let etaDay: Day | null = null;
   if (etaDays !== null && !overAYear) {
@@ -152,6 +153,7 @@ export function weightVerdict(weighins: WeighDay[], goalSet: Goal, today: Day): 
     ...t,
     state,
     position,
+    toGoKg,
     etaDays,
     etaDay,
     overAYear,
