@@ -8,38 +8,38 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { askSettingOf } from "../../../convex/asking";
 import { useApp } from "../../lib/app";
-import { severityLabel, severityMeta, SUGGESTED_BEHAVIOURS, type Behaviour, type BehaviourLog, type Severity } from "../../lib/behaviours";
+import { severityLabel, SUGGESTED_BEHAVIOURS, type Behaviour, type BehaviourLog, type Severity } from "../../lib/behaviours";
 import { onDay } from "../../lib/dayLog";
 import { errorMessage, startOfLocalDay, whenLabel } from "../../lib/format";
-import { resultMeta, SUGGESTED_COMMANDS, type TrainingCommand, type TrainingLog, type TrainingResult } from "../../lib/training";
+import { resultLabel, resultMeta, SUGGESTED_COMMANDS, type TrainingCommand, type TrainingLog, type TrainingResult } from "../../lib/training";
 import type { Tracked } from "../../lib/useTracked";
 import { useLogger } from "../../lib/useLogger";
 import { useStillHere } from "../../lib/useStillHere";
 import { firstWhen, whenAt, whenProblem } from "../../lib/when";
 import { useToast } from "../Toast";
 import { WhenField } from "../WhenField";
-import { Badge, behaviourIcon, TINT } from "./icons";
+import { Badge, TINT, TrainingIcon } from "./icons";
 import { Dot, type Step } from "./Kinds";
 import { ResultButtons, SeverityButtons } from "./RateButtons";
 
-/** The watched behaviours, for noting something before the app asks. */
-export function BehaviourList({ tracked, onStep }: { tracked: Tracked; onStep: (s: Step) => void }) {
+/** The commands in training, each with its last tries. */
+export function CommandList({ tracked, onStep }: { tracked: Tracked; onStep: (s: Step) => void }) {
   const { t } = useTranslation();
   if (!tracked.loaded) return <p className="py-2 text-sm text-muted" role="status">{t("common.loading")}</p>;
-  const start = startOfLocalDay();
   return (
     <div className="space-y-3">
       <ul className="divide-y divide-line">
-        {tracked.watched.map((b) => {
-          const last = tracked.ratingsOf(b._id).at(-1);
-          const today = last && last.at >= start ? last : null;
+        {tracked.trained.map((c) => {
+          const last = tracked.triesOf(c._id).slice(-5);
           return (
-            <li key={b._id}>
-              <button type="button" className="flex w-full items-center gap-3 py-2.5 text-left" onClick={() => onStep({ to: "behaviour", id: b._id })}>
-                <Badge icon={behaviourIcon(b.name)} tint={TINT.behaviour} />
+            <li key={c._id}>
+              <button type="button" className="flex w-full items-center gap-3 py-2.5 text-left" onClick={() => onStep({ to: "command", id: c._id })}>
+                <Badge icon={TrainingIcon} tint={TINT.training} />
                 <span className="min-w-0 flex-1">
-                  <span className="block hyphens-auto break-words font-semibold leading-tight">{b.name}</span>
-                  <span className="flex items-center gap-1 text-sm text-muted">{today ? <><Dot className={severityMeta[today.severity].dot} />{severityLabel(today.severity)}</> : t("entry.openToday")}</span>
+                  <span className="block hyphens-auto break-words font-semibold leading-tight">{c.name}</span>
+                  <span className="flex min-h-5 items-center gap-1 text-sm text-muted">
+                    {last.length ? <>{last.map((l) => <Dot key={l._id} className={resultMeta[l.result].dot} />)}<span className="sr-only">{t("training.recentDots", { list: last.map((l) => resultLabel(l.result)).join(", ") })}</span></> : t("entry.neverYet")}
+                  </span>
                 </span>
                 <ChevronRight className="size-4 shrink-0 text-muted" />
               </button>
@@ -47,8 +47,8 @@ export function BehaviourList({ tracked, onStep }: { tracked: Tracked; onStep: (
           );
         })}
       </ul>
-      <button type="button" className="btn-soft w-full" onClick={() => onStep({ to: "newBehaviour" })}>
-        <Plus className="size-4" /> {t("entry.watchNew")}
+      <button type="button" className="btn-soft w-full" onClick={() => onStep({ to: "newCommand" })}>
+        <Plus className="size-4" /> {t("training.new")}
       </button>
     </div>
   );
