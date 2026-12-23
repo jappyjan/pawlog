@@ -9,9 +9,11 @@ export function TrialSteps({ trial, today }: { trial: Trial; today: Day }) {
   const { t } = useTranslation();
   const step = trialStep(trial, today);
   const share = step.step === "reintro" ? 1 : Math.min(1, (diffDays(trial.start, today) + 1) / (trial.weeks * 7));
+  // Either may go on longer than planned.
+  const week = Math.min(step.week, step.step === "trial" ? step.weeks : step.reintro.weeks);
   const steps = [
     { label: t("trial.baselineStep"), sub: `${BASELINE_DAYS} d`, fill: 1, now: false },
-    { label: t("trial.weekStep"), sub: step.step === "trial" ? t("trial.week", { week: step.week, weeks: step.weeks }) : "", fill: share, now: step.step === "trial" },
+    { label: t("trial.weekStep"), sub: step.step === "trial" ? t("trial.week", { week, weeks: step.weeks }) : "", fill: share, now: step.step === "trial" },
     { label: t("trial.reintroStep"), sub: "", fill: step.step === "reintro" ? 1 : 0, now: step.step === "reintro" },
   ];
   return (
@@ -28,8 +30,8 @@ export function TrialSteps({ trial, today }: { trial: Trial; today: Day }) {
       </ol>
       <p className="mt-1 text-sm font-semibold">
         {step.step === "trial"
-          ? t("trial.week", { week: step.week, weeks: step.weeks })
-          : t("trial.giving", { what: ingredientList(step.reintro.ingredients), date: dayShort(step.reintro.start), week: step.week, weeks: step.reintro.weeks })}
+          ? t("trial.week", { week, weeks: step.weeks })
+          : t("trial.giving", { what: ingredientList(step.reintro.ingredients), date: dayShort(step.reintro.start), week, weeks: step.reintro.weeks })}
       </p>
     </div>
   );

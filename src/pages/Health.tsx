@@ -59,7 +59,7 @@ function Report({ stats }: { stats: Topics }) {
       cards: behaviours.length ? (
         cardsOf(stats, behaviours)
       ) : (
-        <Link to="/?add=1" className="col-span-2 flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-dashed border-line text-sm font-semibold text-brand-ink">
+        <Link to="/?add=1" className="col-span-full flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-dashed border-line text-sm font-semibold text-brand-ink">
           <Plus className="size-4" aria-hidden /> {t("health.watchSomething")}
         </Link>
       ),
@@ -69,7 +69,7 @@ function Report({ stats }: { stats: Topics }) {
       q: t("health.q.reaction", { name: dog.name }),
       a: suspect ? guess(suspect, data) : t("connections.nothing"),
       status: suspect ? null : compared ? "ok" : "noData",
-      cards: suspect || trial ? <ReactionCard stats={stats} /> : <span className="col-span-2"><More to="/health/reaction">{t("connections.all")}</More></span>,
+      cards: suspect || trial ? <ReactionCard stats={stats} /> : <span className="col-span-full"><More to="/health/reaction">{t("connections.all")}</More></span>,
     },
     {
       id: "stool",
@@ -105,13 +105,13 @@ function Report({ stats }: { stats: Topics }) {
       {watchFirst(parts, (p) => p.status === "watch").map(({ id, q, a, status, cards }) => (
         <section key={id} className="space-y-2.5 pt-1" aria-labelledby={`q-${id}`}>
           <div>
-            <div className="flex items-start justify-between gap-2">
+            <div className="flex items-start justify-between gap-2 max-[17rem]:flex-wrap">
               <h2 id={`q-${id}`} className="min-w-0 break-words text-sm font-semibold text-muted">{q}</h2>
               {status && <StatusMark status={status} words={status === "watch"} />}
             </div>
             <p className="text-balance break-words text-lg font-bold leading-snug">{a}</p>
           </div>
-          <div className="grid grid-cols-2 gap-2">{cards}</div>
+          <div className="grid grid-cols-2 gap-2 max-[17rem]:grid-cols-1">{cards}</div>
         </section>
       ))}
     </>
@@ -133,7 +133,7 @@ function Manage() {
   return (
     <nav className="space-y-2 pt-1" aria-label={t("health.manage")}>
       <h2 className="text-sm font-bold text-muted">{t("health.manage")}</h2>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2 max-[17rem]:grid-cols-1">
         {jobs.map(({ to, icon: Icon, tint, name }) => (
           <Link key={to} to={to} className="card flex min-w-0 items-center gap-2 p-2 font-semibold">
             <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${tint}`} aria-hidden><Icon className="size-4.5" /></span>

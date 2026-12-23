@@ -10,7 +10,7 @@ import { aroundChange, type TopicFacts, type TopicKind } from "../../lib/analysi
 import { useApp } from "../../lib/app";
 import { severityLabel, severityMeta } from "../../lib/behaviours";
 import { compareLink } from "../../lib/compareLink";
-import { describe, type EventType } from "../../lib/events";
+import { describe, eventLabel, type EventType } from "../../lib/events";
 import { whenLabel } from "../../lib/format";
 import { dayFull } from "../../lib/labels";
 import { aroundText, certainty, changeName, connectionName } from "../../lib/topicText";
@@ -125,7 +125,7 @@ export function Recent({ topic, tracked }: { topic: TopicFacts; tracked: Tracked
       break;
     default:
       only = poop ? "" : `?only=${event}`;
-      rows = (page?.page ?? []).filter((e) => !poop || e.type === "poop" || e.poop).toReversed().map((e) => ({ id: e._id, at: e.at, text: describe(e) }));
+      rows = (page?.page ?? []).filter((e) => !poop || e.type === "poop" || e.poop).toReversed().map((e) => ({ id: e._id, at: e.at, text: describe(e) || eventLabel(e) }));
   }
   if (!rows.length) return null;
   return (

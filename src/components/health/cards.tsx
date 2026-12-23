@@ -51,10 +51,10 @@ export function NumberCard({ stats, topic, wide }: { stats: Topics; topic: Topic
   const { dog } = useApp();
   const { name, value, unit, words } = topicText(topic, dog.name);
   return (
-    <Link to={`/health/${topic.id}`} className={`${cardClass(topic.status)} row-span-4 grid min-w-0 grid-cols-1 grid-rows-subgrid p-3 ${wide ? "col-span-2" : ""}`}>
+    <Link to={`/health/${topic.id}`} className={`${cardClass(topic.status)} row-span-4 grid min-w-0 grid-cols-1 grid-rows-subgrid p-3 ${wide ? "col-span-full" : ""}`}>
       <span className="flex items-center gap-2">
         <TopicIcon topic={topic} />
-        <span className="min-w-0 flex-1 truncate text-sm font-bold">{name}</span>
+        <span className="line-clamp-2 min-w-0 flex-1 hyphens-auto break-words text-sm font-bold leading-tight">{name}</span>
         {topic.status !== "ok" && <StatusMark status={topic.status} />}
       </span>
       <Figure value={value} unit={unit} />
@@ -69,11 +69,11 @@ export function WideCard({ topic, note, children }: { topic: TopicFacts; note?: 
   const { dog } = useApp();
   const { name, value, unit, words } = topicText(topic, dog.name);
   return (
-    <Link to={`/health/${topic.id}`} className={`${cardClass(topic.status)} col-span-2 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3 p-3`}>
+    <Link to={`/health/${topic.id}`} className={`${cardClass(topic.status)} col-span-full grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] max-[17rem]:grid-cols-1 items-center gap-3 p-3`}>
       <span className="flex min-w-0 flex-col gap-2">
         <span className="flex items-center gap-2">
           <TopicIcon topic={topic} />
-          <span className="min-w-0 truncate text-sm font-bold">{name}</span>
+          <span className="line-clamp-2 min-w-0 hyphens-auto break-words text-sm font-bold leading-tight">{name}</span>
         </span>
         <Figure value={value} unit={unit} />
         <span className="hyphens-auto break-words text-xs font-medium leading-tight text-muted">{note || words}</span>
@@ -87,7 +87,7 @@ export function WideCard({ topic, note, children }: { topic: TopicFacts; note?: 
 export function ReactionCard({ stats: { suspect, trial, data } }: { stats: Topics }) {
   const { t } = useTranslation();
   return (
-    <Link to="/health/reaction" className="card col-span-2 block space-y-3 p-4 transition active:scale-[.98]">
+    <Link to="/health/reaction" className="card col-span-full block space-y-3 p-4 transition active:scale-[.98]">
       {suspect && (
         <>
           <span className="block text-sm text-muted">{scaleOf(suspect, data)}</span>

@@ -8,7 +8,8 @@ import { weeksOf, type TopicFacts, type Week, type WeightTopic } from "../../lib
 import { weighDays } from "../../lib/analysis/weight";
 import { useApp } from "../../lib/app";
 import { dayLong, dayShort, num } from "../../lib/labels";
-import { sideOf, topicText, topicValue } from "../../lib/topicText";
+import { spread, spreadCss } from "../../lib/spread";
+import { sideOf, statusText, topicText, topicValue } from "../../lib/topicText";
 import type { DogData } from "../../lib/useDogData";
 import type { Topics } from "../../lib/useTopics";
 import { goalOf, rangeText } from "./goal";
@@ -66,7 +67,10 @@ export function WeekChart({ stats, topic, n, changes }: { stats: Topics; topic: 
   const top = topOf(topic, weeks);
   const goal = goalFor(topic);
   const cur = weeks[sel];
+  if (latest < 0) return <p className="text-sm text-muted">{statusText("noData")}</p>;
   const first = weeks[0].from;
+  const at = changes.map((c) => (diffDays(first, c.day) / (n * 7)) * 100);
+  const badges = spreadCss(at, 20);
   const span = (w: Week) => `${dayShort(w.from)} – ${dayShort(w.to)}`;
   return (
     <figure>
@@ -76,13 +80,14 @@ export function WeekChart({ stats, topic, n, changes }: { stats: Topics; topic: 
       </figcaption>
       <div className="relative mt-3 h-36">
         {changes.map((c, i) => (
-          <span key={c.id} className="pointer-events-none absolute -top-1 bottom-0 z-10 border-l-2 border-dashed border-ink/35" style={{ left: `${(diffDays(first, c.day) / (n * 7)) * 100}%` }} aria-hidden>
-            <span className="absolute -left-[11px] -top-2 grid size-5 place-items-center rounded-full bg-ink text-[11px] font-bold text-bg ring-2 ring-card">{i + 1}</span>
+          <span key={c.id} className="pointer-events-none absolute inset-0 z-10" aria-hidden>
+            <span className="absolute -top-1 bottom-0 border-l-2 border-dashed border-ink/35" style={{ left: `${at[i]}%` }} />
+            <span style={{ left: badges[i] }} className="absolute -ml-[9px] -top-3 grid size-5 place-items-center rounded-full bg-ink text-[11px] font-bold text-bg ring-2 ring-card">{i + 1}</span>
           </span>
         ))}
         {goal ? (
           <span className="pointer-events-none absolute inset-x-0 border-t-2 border-dashed border-ink/50" style={{ bottom: `${(goal / top) * 86}%` }}>
-            <span className="absolute -top-5 right-0 rounded bg-card/85 px-1 text-xs text-muted">{t("topics.goal", { goal: num(goal) })}</span>
+            <span className={`absolute -top-5 ${(at.at(-1) ?? 0) > 75 && (at[0] ?? 0) > 25 ? "left-0" : "right-0"} rounded bg-card/85 px-1 text-xs text-muted`}>{t("topics.goal", { goal: num(goal) })}</span>
           </span>
         ) : null}
         <div className="flex h-full items-end border-b border-line" role="group" aria-label={topicText(topic, dog.name).name}>
@@ -144,6 +149,7 @@ export function WeightLine({ data, topic, days, changes }: { data: DogData; topi
   const x = (d: Day) => 8 + (diffDays(from, d) / span) * (W - 16);
   const y = (kg: number) => roof + ((hi - kg) / (hi - lo)) * (h - 22 - roof);
   const cur = list.find((w) => w.day === picked) ?? latest;
+  const badges = spread(changes.map((c) => x(c.day)), 20, W - 10);
   const [bandTop, bandEnd] = [y(Math.min(hi, max ?? hi)), y(Math.max(lo, min ?? lo))];
   return (
     <figure>
@@ -162,8 +168,8 @@ export function WeightLine({ data, topic, days, changes }: { data: DogData; topi
         {changes.map((c, i) => (
           <g key={c.id} aria-hidden>
             <line x1={x(c.day)} x2={x(c.day)} y1="18" y2={h - 20} className="stroke-ink/35" strokeWidth="1.5" strokeDasharray="4 4" />
-            <circle cx={x(c.day)} cy="10" r="9.5" className="fill-ink stroke-card" strokeWidth="1.5" />
-            <text x={x(c.day)} y="14" textAnchor="middle" className="fill-bg text-[11px] font-bold">{i + 1}</text>
+            <circle cx={badges[i]} cy="10" r="9.5" className="fill-ink stroke-card" strokeWidth="1.5" />
+            <text x={badges[i]} y="14" textAnchor="middle" className="fill-bg text-[11px] font-bold">{i + 1}</text>
           </g>
         ))}
         {end !== null && <line x1={x(latest.day)} y1={y(v.currentKg!)} x2={x(addDays(latest.day, ahead))} y2={y(end)} className="stroke-brand" strokeWidth="2" strokeDasharray="4 5" strokeLinecap="round" />}
@@ -193,6 +199,7 @@ export function StoolStrip({ data, small }: { data: DogData; small?: boolean }) 
   });
   const name = (s: keyof typeof STOOL) => (s === "none" ? "–" : t(`topics.stool.strip.${s}`));
   const used = (["firm", "loose", "warn"] as const).filter((s) => list.some((d) => d.state === s));
+  if (!small && !used.length) return null;
   return (
     <span className="block" aria-hidden={small}>
       <span className={`grid gap-1 ${small ? "grid-cols-7" : "grid-cols-[repeat(14,minmax(0,1fr))]"}`} role="img" aria-label={list.map((d) => `${dayShort(d.day)}: ${name(d.state)}`).join(", ")}>
@@ -219,7 +226,7 @@ export function Versus({ link }: { link: Connection }) {
       {(["with", "without"] as const).map((side) => {
         const { share, text } = sideOf(link, side);
         return (
-          <span key={side} className="grid grid-cols-[3.5rem_1fr_2.5rem_4.5rem] items-center gap-2 text-sm">
+          <span key={side} className="grid grid-cols-[3.5rem_1fr_2.5rem_4.5rem] items-center gap-2 text-sm max-[17rem]:grid-cols-2">
             <span className="text-muted">{t(`connections.${side}`)}</span>
             <span className="h-3 overflow-hidden rounded-full bg-line" aria-hidden><span className={`block h-full rounded-full ${side === "with" ? "bg-brand" : "bg-brand/40"}`} style={{ width: `${Math.max(3, share * 100)}%` }} /></span>
             <span className="text-right font-extrabold tabular-nums">{text}</span>
