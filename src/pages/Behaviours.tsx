@@ -34,6 +34,7 @@ export function Behaviours() {
   const now = useNow(60_000);
   const back = useBack("/health");
   const asks = askSettingOf(dog);
+  const whoStarts = t(asks.every === 0 ? "ask.offIntro" : "ask.intro");
   const [sheet, setSheet] = useState<{ behaviour?: Behaviour } | null>(null);
   const [showArchived, setShowArchived] = useState(false);
 
@@ -61,7 +62,7 @@ export function Behaviours() {
 
       {data && behaviours.length === 0 && (
         <section className="card space-y-3 p-4">
-          <p className="text-sm text-muted">{t("behaviours.intro")} {t(asks.every === 0 ? "ask.offIntro" : "ask.intro")}</p>
+          <p className="text-sm text-muted">{t("behaviours.intro")} {whoStarts}</p>
           <QuickAdd existing={[]} />
         </section>
       )}
@@ -75,7 +76,7 @@ export function Behaviours() {
             </span>
             <ChevronRight className="size-4 shrink-0 text-muted" />
           </Link>
-          <p className="text-xs text-muted">{t("behaviours.hint")}</p>
+          <p className="text-xs text-muted">{whoStarts} {t("behaviours.hint")}</p>
           <ul className="space-y-3">
             {active.map((b) => (
               <BehaviourCard key={b._id} behaviour={b} logs={byBehaviour.get(b._id) ?? []} now={now} onOpen={() => setSheet({ behaviour: b })} />

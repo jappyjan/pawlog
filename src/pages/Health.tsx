@@ -60,7 +60,7 @@ function Report({ stats }: { stats: Topics }) {
       cards: behaviours.length ? (
         cardsOf(stats, behaviours)
       ) : (
-        <Link to="/?add=1" className="col-span-full flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-dashed border-line text-sm font-semibold text-brand-ink">
+        <Link to="/behaviours" className="col-span-full flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-dashed border-line text-sm font-semibold text-brand-ink">
           <Plus className="size-4" aria-hidden /> {t("health.watchSomething")}
         </Link>
       ),
