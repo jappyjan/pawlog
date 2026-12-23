@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { severityLabel, severityMeta } from "../../lib/behaviours";
 import { EventIcon, type EventType } from "../../lib/events";
 import { startOfLocalDay } from "../../lib/format";
-import { resultMeta } from "../../lib/training";
+import { resultLabel, resultMeta } from "../../lib/training";
 import type { Tracked } from "../../lib/useTracked";
 import { kindLabel, type EntryKind } from "../EventSheet";
 import { AddIcon, Badge, behaviourIcon, FoodChangeIcon, Heading, TINT, TrainingIcon } from "./icons";
@@ -59,7 +59,7 @@ export function Kinds({ tracked, onStep }: { tracked: Tracked; onStep: (s: Step)
                 key={c._id}
                 icon={<Badge large icon={TrainingIcon} tint={TINT.training} />}
                 label={c.name}
-                sub={last.length ? last.map((l) => <Dot key={l._id} className={resultMeta[l.result].dot} />) : t("entry.neverYet")}
+                sub={last.length ? <>{last.map((l) => <Dot key={l._id} className={resultMeta[l.result].dot} />)}<span className="sr-only">{t("training.recentDots", { list: last.map((l) => resultLabel(l.result)).join(", ") })}</span></> : t("entry.neverYet")}
                 onClick={() => onStep({ to: "command", id: c._id })}
               />
             );

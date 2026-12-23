@@ -10,6 +10,7 @@ import { Sheet } from "./Sheet";
 import { useApp } from "../lib/app";
 import { eventLabel, eventTypeLabel, type EventType } from "../lib/events";
 import { ago, errorMessage } from "../lib/format";
+import { useStillHere } from "../lib/useStillHere";
 import { customWhen, firstWhen, whenAt, type When } from "../lib/when";
 import { itemText } from "../lib/nutrition";
 import { useToast } from "./Toast";
@@ -103,6 +104,8 @@ function Fields({ kind, event, past, onDone, meal0 }: FormProps & { meal0: Meal 
     return Number.isFinite(n) ? n : undefined;
   };
 
+  const here = useStillHere();
+  const leave = () => here.current && onDone();
   const check = useTrialCheck();
   const warningText = useTrialWarningText();
   const done = (id: Id<"events">, what: string, warning?: string) => {
@@ -112,7 +115,7 @@ function Fields({ kind, event, past, onDone, meal0 }: FormProps & { meal0: Meal 
       actions: [{ label: t("common.undo"), run: () => void remove({ eventId: id }) }],
     });
     navigator.vibrate?.(15);
-    onDone();
+    leave();
   };
 
   // Saved meals log in one tap; "Something else" opens the full meal form.
@@ -145,7 +148,7 @@ function Fields({ kind, event, past, onDone, meal0 }: FormProps & { meal0: Meal 
           if (event) {
             await update({ eventId: event._id, ...fields });
             toast({ text: t("common.saved") });
-            onDone();
+            leave();
           } else {
             const id = await log({ dogId: dog._id, type, ...fields });
             const items = type === "meal" ? mealArgs(meal, foods).items : [];
@@ -310,7 +313,7 @@ function Fields({ kind, event, past, onDone, meal0 }: FormProps & { meal0: Meal 
               onClick={async () => {
                 await remove({ eventId: event._id });
                 toast({ text: t("common.deleted") });
-                onDone();
+                leave();
               }}
             >
               <Trash2 className="size-4" />

@@ -12,7 +12,8 @@ import { onDay } from "../../lib/dayLog";
 import { errorMessage, startOfLocalDay, whenLabel } from "../../lib/format";
 import { resultMeta, SUGGESTED_COMMANDS, type TrainingCommand, type TrainingLog, type TrainingResult } from "../../lib/training";
 import { useLogger } from "../../lib/useLogger";
-import { customWhen, firstWhen, pastAt, whenAt } from "../../lib/when";
+import { useStillHere } from "../../lib/useStillHere";
+import { firstWhen, whenAt, whenProblem } from "../../lib/when";
 import { useToast } from "../Toast";
 import { WhenField } from "../WhenField";
 import { ResultButtons, SeverityButtons } from "./RateButtons";
@@ -24,11 +25,15 @@ export function BehaviourStep({ behaviour, last, past, onDone }: { behaviour: Be
   const [when, setWhen] = useState(() => firstWhen(past));
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const here = useStillHere();
   const save = async (severity: Severity) => {
     const at = whenAt(when);
-    if (!Number.isFinite(at)) return toast({ text: t("log.pickTime"), error: true });
+    const problem = whenProblem(at);
+    if (problem) return toast({ text: t(problem), error: true });
     setBusy(true);
-    if (await logger.behaviour(behaviour, severity, at, note ?? undefined)) onDone();
+    const saved = await logger.behaviour(behaviour, severity, at, note ?? undefined);
+    if (!here.current) return;
+    if (saved) onDone();
     else setBusy(false);
   };
   return (
@@ -62,16 +67,16 @@ export function TrainingStep({ command, tries, past, onDone }: { command: Traini
   // Only what was logged here can be undone here, never someone else's try.
   const [mine, setMine] = useState<Id<"trainingLogs">[]>([]);
   const today = startOfLocalDay();
-  const at = past ? pastAt(when) : today;
-  const day = Number.isFinite(at) ? startOfLocalDay(at) : null;
+  const chosen = past ? whenAt(when) : today;
+  const day = Number.isFinite(chosen) ? startOfLocalDay(chosen) : null;
   const shown = day === null ? [] : onDay(tries, day);
   const count = shown.length;
 
   const log = async (result: TrainingResult) => {
-    if (day === null) return toast({ text: t("log.pickTime"), error: true });
-    // A try can't lie ahead: say so in the field instead of logging another day than it shows.
-    if (past && whenAt(when) > at) setWhen(customWhen(at));
-    const id = await logger.training(command, result, past ? at : undefined);
+    const at = past ? whenAt(when) : undefined;
+    const problem = at !== undefined && whenProblem(at);
+    if (problem) return toast({ text: t(problem), error: true });
+    const id = await logger.training(command, result, at);
     if (id) setMine((ids) => [...ids, id]);
   };
   const undo = async (id: Id<"trainingLogs">) => {
@@ -110,13 +115,15 @@ export function NewStep({ what, existing, onCreated, onLeave }: { what: "behavio
   const createCommand = useMutation(api.training.create);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const here = useStillHere();
   const have = new Set(existing.map((x) => x.name.trim().toLowerCase()));
   const archived = existing.filter((x) => x.archived).length;
   const ideas = (what === "behaviour" ? SUGGESTED_BEHAVIOURS.map((k) => t(`behaviours.suggest.${k}`)) : SUGGESTED_COMMANDS.map((k) => t(`training.suggest.${k}`))).filter((n) => !have.has(n.toLowerCase()));
   const create = async (n: string) => {
     setBusy(true);
     try {
-      onCreated(await (what === "behaviour" ? createBehaviour : createCommand)({ dogId: dog._id, name: n }));
+      const id = await (what === "behaviour" ? createBehaviour : createCommand)({ dogId: dog._id, name: n });
+      if (here.current) onCreated(id);
     } catch (e) {
       toast({ text: errorMessage(e), error: true });
       setBusy(false);

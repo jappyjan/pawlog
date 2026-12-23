@@ -18,6 +18,12 @@ describe("local days", () => {
     expect(nextLocalDay(at("2026-06-10T14:00"))).toBe(at("2026-06-11T00:00"));
   });
 
+  it("start at midnight again after one that began at one o'clock", () => {
+    process.env.TZ = "America/Santiago";
+    expect(nextLocalDay(at("2026-09-06T01:00"))).toBe(at("2026-09-07T00:00"));
+    process.env.TZ = "Europe/Berlin";
+  });
+
   it("hold their late entries, and none of the next day", () => {
     const late = { at: at("2026-10-25T23:30") };
     const next = { at: at("2026-03-30T00:10") };

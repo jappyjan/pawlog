@@ -5,11 +5,13 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../../convex/_generated/api";
 import type { BehaviourLog } from "../../lib/behaviours";
 import { addedTryAt } from "../../lib/dayLog";
-import { errorMessage, time, toLocalInput } from "../../lib/format";
+import { time, toLocalInput } from "../../lib/format";
 import { resultLabel, resultMeta, type TrainingLog, type TrainingResult } from "../../lib/training";
 import { useLogger } from "../../lib/useLogger";
+import { useSave } from "../../lib/useSave";
+import { useStillHere } from "../../lib/useStillHere";
 import type { Tracked } from "../../lib/useTracked";
-import { customWhen, whenAt } from "../../lib/when";
+import { customWhen, whenAt, whenProblem } from "../../lib/when";
 import { ResultButtons, SeverityButtons } from "../entry/RateButtons";
 import { Sheet } from "../Sheet";
 import { useToast } from "../Toast";
@@ -39,27 +41,19 @@ function EditRating({ log, name, onDone }: { log: BehaviourLog; name: string; on
   const [severity, setSeverity] = useState(log.severity);
   const [when, setWhen] = useState(() => customWhen(log.at));
   const [notes, setNotes] = useState(log.notes ?? "");
-  const [busy, setBusy] = useState(false);
-  const run = async (what: () => Promise<unknown>, done: string) => {
-    setBusy(true);
-    try {
-      await what();
-      toast({ text: done });
-      onDone();
-    } catch (e) {
-      toast({ text: errorMessage(e), error: true });
-      setBusy(false);
-    }
-  };
+  const here = useStillHere();
+  const { save, busy } = useSave(() => here.current && onDone());
   return (
     <form
       className="space-y-5"
       onSubmit={(e) => {
         e.preventDefault();
         // The field only knows minutes; an untouched time keeps its seconds.
-        const at = when.mode === "custom" && when.value === toLocalInput(log.at) ? log.at : whenAt(when);
-        if (!Number.isFinite(at)) return toast({ text: t("log.pickTime"), error: true });
-        void run(() => update({ logId: log._id, severity, at, notes: notes.trim() || undefined }), t("common.saved"));
+        const untouched = when.mode === "custom" && when.value === toLocalInput(log.at);
+        const at = untouched ? log.at : whenAt(when);
+        const problem = !untouched && whenProblem(at);
+        if (problem) return toast({ text: t(problem), error: true });
+        void save(() => update({ logId: log._id, severity, at, notes: notes.trim() || undefined }));
       }}
     >
       <SeverityButtons big name={name} value={severity} onPick={setSeverity} />
@@ -69,7 +63,7 @@ function EditRating({ log, name, onDone }: { log: BehaviourLog; name: string; on
         <input id="edit-note" className="input" maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
       <div className="flex gap-2">
-        <button type="button" className="btn-danger" disabled={busy} aria-label={t("common.delete")} onClick={() => void run(() => remove({ logId: log._id }), t("common.deleted"))}>
+        <button type="button" className="btn-danger" disabled={busy} aria-label={t("common.delete")} onClick={() => void save(() => remove({ logId: log._id }), { text: t("common.deleted") })}>
           <Trash2 className="size-4" />
         </button>
         <button className="btn-primary flex-1 py-3.5" disabled={busy}>{t("common.save")}</button>

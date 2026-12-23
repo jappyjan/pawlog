@@ -1,3 +1,4 @@
+import { EARLIEST_AT } from "../../convex/limits";
 import { fromLocalInput, toLocalInput } from "./format";
 
 /** When something happened: some minutes ago, or at a date and time picked by hand. */
@@ -10,5 +11,6 @@ export const customWhen = (at: number): When => ({ mode: "custom", value: toLoca
 /** NaN while the date field is empty. */
 export const whenAt = (w: When) => (w.mode === "ago" ? Date.now() - w.minutes * 60_000 : fromLocalInput(w.value));
 
-/** The same, but never ahead of now. */
-export const pastAt = (w: When, now = Date.now()) => Math.min(whenAt(w), now);
+/** Why nothing can be logged for a time, to be translated; null when it can. The server would silently move a time ahead to now. */
+export const whenProblem = (at: number, now = Date.now()) =>
+  !Number.isFinite(at) ? "log.pickTime" : at < EARLIEST_AT ? "errors.server.badDate" : at > now ? "errors.server.futureDate" : null;

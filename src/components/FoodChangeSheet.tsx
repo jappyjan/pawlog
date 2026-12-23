@@ -9,6 +9,7 @@ import { TrialWarning } from "./TrialWarning";
 import { useApp } from "../lib/app";
 import { EARLIEST_DAY } from "../../convex/limits";
 import { useSave } from "../lib/useSave";
+import { useStillHere } from "../lib/useStillHere";
 import { useHouseholdDay } from "../lib/useDogData";
 import { useTrialCheck, useTrialWarningText } from "../lib/useTrialCheck";
 import { startOfDayIn } from "../lib/analysis/dates";
@@ -27,7 +28,8 @@ export function FoodChangeSheet({ open, onClose, marker }: { open: boolean; onCl
 export function FoodChangeForm({ marker, onDone }: { marker?: Marker; onDone: () => void }) {
   const { dog } = useApp();
   const { t } = useTranslation();
-  const { save, busy } = useSave(onDone);
+  const here = useStillHere();
+  const { save, busy } = useSave(() => here.current && onDone());
   const { today, timeZone } = useHouseholdDay();
   const foods = useQuery(api.foods.all);
   const add = useMutation(api.foodChanges.add);

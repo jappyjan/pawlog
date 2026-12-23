@@ -12,6 +12,8 @@ export function startOfLocalDay(ts = Date.now()) {
 export function nextLocalDay(ts: number) {
   const d = new Date(startOfLocalDay(ts));
   d.setDate(d.getDate() + 1);
+  // Where the clocks change at midnight, this day started at one.
+  d.setHours(0, 0, 0, 0);
   return d.getTime();
 }
 
