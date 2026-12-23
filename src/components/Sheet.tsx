@@ -37,6 +37,19 @@ export function Sheet({
     if (!open && d.open) d.close();
   }, [open]);
 
+  // The tapped button is gone after a step, and the focus with it. A field that takes it by itself keeps it.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    const at = document.activeElement;
+    if (at !== document.body && at !== ref.current) return;
+    // Only now, or a sheet that opens would focus it instead of its first control.
+    heading.current?.setAttribute("tabindex", "-1");
+    heading.current?.focus();
+  }, [step]);
+
   // Light-dismiss fallback where `closedby` isn't supported (Safari).
   useEffect(() => {
     const d = ref.current;
@@ -84,7 +97,7 @@ export function Sheet({
                   <ChevronLeft className="size-5" />
                 </button>
               )}
-              <h2 id={titleId} className="truncate text-lg font-bold">
+              <h2 ref={heading} id={titleId} className="truncate outline-none text-lg font-bold">
                 {title}
               </h2>
             </div>
