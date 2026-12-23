@@ -295,7 +295,7 @@ export default defineSchema({
     at: v.number(), // when it was asked
     timezone: v.string(), // the household's at that time
     behaviourIds: v.array(v.id("behaviours")),
-    askedOn: v.array(v.object({ behaviourId: v.id("behaviours"), day: v.string() })), // when each was last asked about, so they take turns
+    askedOn: v.array(v.object({ behaviourId: v.id("behaviours"), day: v.string() })), // when each was last asked about, longest ago first, so they take turns
     unsure: v.array(v.object({ userId: v.id("users"), behaviourId: v.id("behaviours") })), // who said "don't know" to what
   }).index("by_dog", ["dogId"]),
 

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { answerAt, askedDay, askSettingOf, ASK_TIMES, dayBounds, dayIn, DEFAULT_ASK, isDue, LATEST_MS, pickBehaviours, questionText, type AskSetting, type Candidate } from "../../convex/asking";
+import { afterAsking, answerAt, askedDay, askSettingOf, ASK_TIMES, dayBounds, dayIn, DEFAULT_ASK, isDue, LATEST_MS, pickBehaviours, questionText, type AskSetting, type Candidate, type Turn } from "../../convex/asking";
 
 const TZ = "Europe/Berlin";
 const at = (iso: string) => Date.parse(iso);
@@ -19,6 +19,7 @@ test("a question is due from its time on, up to two hours late", () => {
   const is = (now: number, last?: string) => isDue(DEFAULT_ASK, TZ, last, now);
   expect(is(due - 1)).toBe(false);
   expect(is(due)).toBe(true);
+  expect(LATEST_MS).toBe(120 * MIN);
   expect(is(due + LATEST_MS)).toBe(true);
   expect(is(due + LATEST_MS + 1)).toBe(false);
   expect(isDue({ every: 0, time: "19:30" }, TZ, undefined, due)).toBe(false);
@@ -52,6 +53,7 @@ test("the time is the household's when the clocks change, and it is asked once",
     for (const now of runs(`${day}T00:00:00Z`, 20)) if (isDue({ every: 1, time: "02:30" }, TZ, last, now)) [last, asked] = [dayIn(now, TZ), asked + 1];
     expect(asked, day).toBe(1);
   }
+  expect(dayBounds("2026-03-29", TZ)).toEqual({ from: at("2026-03-28T23:00:00Z"), to: at("2026-03-29T22:00:00Z") });
   const hours = (day: string) => (dayBounds(day, TZ).to - dayBounds(day, TZ).from) / 3_600_000;
   expect([hours("2026-03-29"), hours("2026-10-25"), hours("2026-12-31")]).toEqual([23, 25, 24]);
 });
@@ -68,6 +70,8 @@ test("never rated comes first, then longest unrated, and nothing rated today", (
 test("what was ignored last time goes behind what was not, and is still asked when there is room", () => {
   const all = [{ id: "a", askedOn: "2026-06-08" }, { id: "b", ratedOn: "2026-06-08", askedOn: "2026-06-08" }, { id: "c", ratedOn: "2026-06-07" }];
   expect(pick(all, "2026-06-08")).toBe("cba");
+  // Rated and asked equally long ago: the one that got no answer is unrated for longer.
+  expect(pick([{ id: "a", ratedOn: "2026-06-05" }, { id: "b", askedOn: "2026-06-05" }], "2026-06-08")).toBe("ba");
 });
 
 /** Plays questions every day and counts how often each behaviour was asked about. */
@@ -75,9 +79,12 @@ function play(ids: string[], answers: (id: string) => boolean, days = 24) {
   const state = new Map(ids.map((id) => [id, { id } as Candidate<string>]));
   const counts = Object.fromEntries(ids.map((id) => [id, 0]));
   let last: string | undefined;
+  let turns: Turn<string>[] = [];
   for (let i = 0; i < days; i++) {
     const day = new Date(Date.UTC(2026, 5, 1 + i)).toISOString().slice(0, 10);
-    for (const id of pickBehaviours([...state.values()], last, day)) {
+    const picked = pickBehaviours([...state.values()].map((c) => ({ ...c, turn: turns.findIndex((x) => x.behaviourId === c.id) })), last, day);
+    turns = afterAsking(turns, picked, day);
+    for (const id of picked) {
       counts[id]++;
       const c = state.get(id)!;
       c.askedOn = day;
@@ -94,6 +101,11 @@ test("more than three take turns, answered or not", () => {
     const counts = Object.values(play(ids, answers));
     expect(Math.min(...counts)).toBeGreaterThanOrEqual(6);
     expect(Math.max(...counts)).toBeLessThanOrEqual(10);
+  }
+  // Nobody is favoured when all are answered.
+  for (const ids of ["abcd", "abcde", "abcdefg"]) for (const days of [14, 24]) {
+    const counts = Object.values(play([...ids], () => true, days));
+    expect(Math.max(...counts) - Math.min(...counts), `${ids}, ${days} questions`).toBeLessThanOrEqual(1);
   }
   const four = play([..."abcd"], (id) => id !== "a");
   expect(four.a).toBeGreaterThanOrEqual(8);

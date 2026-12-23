@@ -47,7 +47,7 @@ export function isDue({ every, time }: AskSetting, timezone: string, lastDay: st
   return late >= 0 && late <= LATEST_MS && (lastDay === undefined || daysBetween(lastDay, day) >= every);
 }
 
-export type Candidate<Id> = { id: Id; /** Day of the latest rating. */ ratedOn?: string; /** Day it was last asked about. */ askedOn?: string };
+export type Candidate<Id> = { id: Id; /** Day of the latest rating. */ ratedOn?: string; /** Day it was last asked about. */ askedOn?: string; /** Place among those asked before, longest ago first. */ turn?: number };
 
 /**
  * What to ask about on `day`: nothing already rated that day; never rated first, then longest unrated.
@@ -59,10 +59,15 @@ export function pickBehaviours<Id>(candidates: Candidate<Id>[], lastDay: string 
   const lastTurn = (c: Candidate<Id>) => [c.ratedOn ?? "", c.askedOn ?? ""].sort()[1];
   return candidates
     .filter((c) => (c.ratedOn ?? "") < day)
-    .sort((a, b) => Number(ignored(a)) - Number(ignored(b)) || lastTurn(a).localeCompare(lastTurn(b)) || (a.ratedOn ?? "").localeCompare(b.ratedOn ?? ""))
+    .sort((a, b) => Number(ignored(a)) - Number(ignored(b)) || lastTurn(a).localeCompare(lastTurn(b)) || (a.ratedOn ?? "").localeCompare(b.ratedOn ?? "") || (a.turn ?? -1) - (b.turn ?? -1))
     .slice(0, MAX_ASKED)
     .map((c) => c.id);
 }
+
+export type Turn<Id> = { behaviourId: Id; day: string };
+
+/** Who was asked about when, longest ago first: days alone cannot tell apart those of one question. */
+export const afterAsking = <Id>(turns: Turn<Id>[], asked: Id[], day: string): Turn<Id>[] => [...turns.filter((t) => !asked.includes(t.behaviourId)), ...asked.map((behaviourId) => ({ behaviourId, day }))];
 
 export type AskedDay = { /** Day the question is about. */ day: string; /** When it was asked. */ at: number; timezone: string };
 

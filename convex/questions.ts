@@ -3,7 +3,7 @@ import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { askSettingOf, ASK_TIMES, dayBounds, dayIn, isDue, pickBehaviours, questionText } from "./asking";
+import { afterAsking, askSettingOf, ASK_TIMES, dayBounds, dayIn, isDue, pickBehaviours, questionText } from "./asking";
 import { requireDog } from "./lib";
 import { askEvery } from "./schema";
 
@@ -46,7 +46,7 @@ export const ask = internalMutation({
         .collect()
     ).filter((b) => !b.archived);
     const day = dayIn(now, timezone);
-    const askedOn = new Map(last?.askedOn.map((a) => [a.behaviourId, a.day]));
+    const turns = (last?.askedOn ?? []).filter((a) => watched.some((b) => b._id === a.behaviourId));
     const candidates = await Promise.all(
       watched.map(async ({ _id }) => {
         const rating = await ctx.db
@@ -54,13 +54,13 @@ export const ask = internalMutation({
           .withIndex("by_behaviour_at", (q) => q.eq("behaviourId", _id))
           .order("desc")
           .first();
-        return { id: _id, ratedOn: rating ? dayIn(rating.at, timezone) : undefined, askedOn: askedOn.get(_id) };
+        const turn = turns.findIndex((a) => a.behaviourId === _id);
+        return { id: _id, ratedOn: rating ? dayIn(rating.at, timezone) : undefined, askedOn: turns[turn]?.day, turn };
       }),
     );
     const behaviourIds = pickBehaviours(candidates, last?.day, day);
     if (!behaviourIds.length) return;
 
-    for (const id of behaviourIds) askedOn.set(id, day);
     if (last) await ctx.db.delete(last._id);
     await ctx.db.insert("behaviourQuestions", {
       householdId: dog.householdId,
@@ -69,7 +69,7 @@ export const ask = internalMutation({
       at: now,
       timezone,
       behaviourIds,
-      askedOn: watched.flatMap(({ _id }) => (askedOn.has(_id) ? [{ behaviourId: _id, day: askedOn.get(_id)! }] : [])),
+      askedOn: afterAsking(turns, behaviourIds, day),
       unsure: [],
     });
     await ctx.scheduler.runAfter(0, internal.push.sendToHousehold, {
