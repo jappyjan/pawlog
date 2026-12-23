@@ -1,11 +1,11 @@
 import { addDays, dayOf, dayRange, diffDays, type Day } from "./dates";
 import type { Days } from "./days";
-import { windowsAround } from "./beforeAfter";
+import { windowsAround, type ChangeEvent } from "./beforeAfter";
 import { compareBehaviour, compareCalories, compareStool, compareWalking, compareWeight, looseShare, type Change, type Comparison } from "./compare";
 import { averageIntake, feedingVerdict, feedingWindow, intakeBetween, treatLimit, type FeedingVerdict, type Intake } from "./feeding";
 import { metricValue, stat, type Stat } from "./metrics";
-import { stoolScoreOf, stoolWarning } from "./stool";
-import { activity, behaviourRow, stoolRow, summarySpans, type Status } from "./summary";
+import { worstWarning, type StoolReason } from "./stool";
+import { behaviourRow, stoolRow, summarySpans, type Status } from "./summary";
 import {
   BEHAVIOUR_HIGH,
   BEHAVIOUR_MUCH,
@@ -18,7 +18,6 @@ import {
   TRAINING_MIN_TRIES,
   TRAINING_WINDOW,
   WALK_GOAL_SHARE,
-  WARNING_SCORE,
 } from "./thresholds";
 import type { Trial } from "./trial";
 import type { Entry } from "./types";
@@ -55,7 +54,6 @@ type Base<K extends TopicKind> = {
   change: Trend;
 };
 export type BehaviourTopic = Base<"behaviour"> & { name: string; before: Stat; after: Stat; againstBaseline: boolean; /** Length of the period "now" stands for. */ days: number; much: boolean; high: boolean };
-export type StoolReason = "blood" | "worms" | "black" | "red" | "veryLoose";
 export type StoolTopic = Base<"stool"> & {
   before: Stat;
   after: Stat;
@@ -80,27 +78,16 @@ export type TrainingTopic = Base<"training"> & {
 };
 export type TopicFacts = BehaviourTopic | StoolTopic | WeightTopic | FoodTopic | WalkingTopic | TrainingTopic;
 
-const REASONS: { reason: StoolReason; test: (e: Entry) => boolean }[] = [
-  { reason: "blood", test: (e) => !!e.stoolFlags?.includes("blood") },
-  { reason: "worms", test: (e) => !!e.stoolFlags?.includes("worms") },
-  { reason: "black", test: (e) => e.stoolColor === "black" },
-  { reason: "red", test: (e) => e.stoolColor === "red" },
-  { reason: "veryLoose", test: (e) => (stoolScoreOf(e) ?? 0) >= WARNING_SCORE },
-];
-
 /** Which warning sign to name: the most serious one, how often it was seen, and when last. */
 export function stoolWarningIn({ entries, timeZone, today }: Pick<TopicInput, "entries" | "timeZone" | "today">): StoolTopic["warning"] {
   const from = addDays(today, -(SUMMARY_DAYS - 1));
   const seen = entries
-    .filter((e) => (e.type === "poop" || e.poop) && stoolWarning(e))
-    .map((e) => ({ e, day: dayOf(e.at, timeZone) }))
+    .filter((e) => e.type === "poop" || e.poop)
+    .map((e) => ({ ...e, day: dayOf(e.at, timeZone) }))
     .filter(({ day }) => day >= from && day <= today)
-    .sort((a, b) => a.e.at - b.e.at);
-  for (const { reason, test } of REASONS) {
-    const hits = seen.filter(({ e }) => test(e));
-    if (hits.length) return { reason, count: hits.length, day: hits.at(-1)!.day };
-  }
-  return null;
+    .sort((a, b) => a.at - b.at);
+  const worst = worstWarning(seen);
+  return worst && { reason: worst.reason, count: worst.hits.length, day: worst.hits.at(-1)!.day };
 }
 
 function behaviourTopic({ days, today, trial }: TopicInput, { id, name }: { id: string; name: string }): BehaviourTopic {
@@ -138,8 +125,8 @@ function walkingTopic({ days, today, walkGoal = DEFAULT_WALK_GOAL }: TopicInput)
   const to = addDays(today, -1);
   const now = { from: addDays(to, -(SUMMARY_DAYS - 1)), to };
   const { before, after, change } = compareWalking(days, { from: addDays(now.from, -SUMMARY_DAYS), to: addDays(now.from, -1) }, now);
-  const { walks } = activity(days, now);
-  const enough = walks.avg !== null && walks.avg >= walkGoal * WALK_GOAL_SHARE;
+  const walks = stat(dayRange(now.from, now.to).map((d) => days.get(d)?.walk?.n));
+  const enough = walks.avg !== null && walks.avg >= walkGoal * WALK_GOAL_SHARE - 1e-9;
   return {
     id: "walking",
     kind: "walking",
@@ -226,6 +213,20 @@ export function weeksOf(input: TopicInput, topic: Pick<TopicFacts, "kind" | "id"
 
 /* ---------- Around a change ---------- */
 
+/** The changes in [from, to] that may show in a topic. */
+export function changesFor<C extends Pick<ChangeEvent, "day" | "kind">>(kind: TopicKind, changes: C[], trials: Pick<Trial, "start">[], from: Day, to: Day): C[] {
+  // Training is not explained by food or medication.
+  if (kind === "training") return [];
+  return changes.filter(
+    (c) =>
+      c.day >= from &&
+      c.day <= to &&
+      !(c.kind === "vet" && kind === "food") &&
+      // A trial's first day brings its food along, which is no change of its own.
+      !(c.kind === "food" && trials.some((x) => x.start === c.day)),
+  );
+}
+
 export type Around = { before: number; after: number; change: Change } | { change: null; /** Enough days, but meals may be missing. */ unsure: boolean };
 
 /** A topic up to four weeks before and after something changed; null for training, which food and medication don't explain. */
@@ -261,8 +262,9 @@ export function behaviourAnswer(topics: BehaviourTopic[]): { answer: BehaviourAn
   // One that was only just added has nothing to compare yet and does not water down the answer.
   const known = topics.filter((b) => b.change);
   const [better, worse] = (["better", "worse"] as const).map((c) => known.filter((b) => b.change === c).length);
-  const answer = !topics.length ? "none" : !known.length ? "tooFew" : worse ? (worse === known.length ? "worse" : "partlyWorse") : better === known.length ? "better" : better ? "partlyBetter" : "same";
-  return { answer, status: worse || topics.some((b) => b.status === "watch") ? "watch" : topics.every((b) => b.status === "noData") ? "noData" : "ok" };
+  const watch = topics.some((b) => b.status === "watch");
+  const answer = !topics.length ? "none" : !known.length ? "tooFew" : worse ? (worse === known.length ? "worse" : "partlyWorse") : better === known.length && !watch ? "better" : better ? "partlyBetter" : "same";
+  return { answer, status: worse || watch ? "watch" : topics.every((b) => b.status === "noData") ? "noData" : "ok" };
 }
 
 export type TrainingAnswer = "tooFew" | "better" | "mixed" | "worse" | "same";

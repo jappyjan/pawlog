@@ -75,7 +75,7 @@ function behaviourText({ name, status, change, before, after, againstBaseline, d
       status === "noData"
         ? t("topics.behaviour.noData")
         : change === null
-          ? t("topics.behaviour.onlyNow")
+          ? t(high ? "topics.behaviour.onlyNowBad" : "topics.behaviour.onlyNow")
           : change === "better"
             ? t(much ? "topics.behaviour.muchBetter" : "topics.behaviour.better", { since })
             : change === "worse"
@@ -87,7 +87,8 @@ function behaviourText({ name, status, change, before, after, againstBaseline, d
 
 function stoolText({ status, change, after, looseBefore, looseAfter, againstBaseline, firmness, warning }: StoolTopic): TopicText {
   const sign = warning && { what: t(`topics.stool.sign.${warning.reason}`), count: warning.count, date: dayShort(warning.day) };
-  const seen = sign && t("topics.stool.seen", sign);
+  // What makes it worth watching, so that the answer never leaves the reason out.
+  const seen = sign ? t("topics.stool.seen", sign) : change === "worse" ? t("topics.stool.worse") : null;
   const words = firmness && t(`topics.stool.${firmness}`);
   const share = { loose: Math.round((looseAfter ?? 0) * after.n), count: after.n };
   const before = looseBefore === null ? undefined : percent(looseBefore);
@@ -133,7 +134,7 @@ function weightSentence(w: WeightTopic["verdict"], name: string) {
       return t("topics.weight.fewData");
     case "onTrack": {
       if (w.toGoKg === null) return t("topics.weight.asWanted");
-      const grams = num(Math.round((w.toGoKg * 1000) / 50) * 50);
+      const grams = num(Math.max(50, Math.round((w.toGoKg * 1000) / 50) * 50));
       return w.etaDay ? stop(t("topics.weight.leftUntil", { grams, date: dayShort(w.etaDay) })) : t("topics.weight.left", { grams });
     }
     case "inRange":
@@ -148,25 +149,27 @@ function weightSentence(w: WeightTopic["verdict"], name: string) {
     case "flat":
       return t("topics.weight.flat");
     case "drifting":
-    case "noGoal":
       return level;
+    case "noGoal":
+      return `${level} ${t("topics.food.needGoal")}`;
   }
 }
 
 function foodText({ intake, verdict, weight, limit, treatsHigh, kcalGoal }: FoodTopic, name: string): TopicText {
-  const share = intake.treatShare === null ? null : percent(intake.treatShare);
+  // Just over the limit must not read "10%, 10% at most".
+  const close = treatsHigh && percent(intake.treatShare!) === percent(limit);
+  const share = intake.treatShare === null ? null : close ? `${num(intake.treatShare * 100, 1)}%` : percent(intake.treatShare);
   return {
     name: t("topics.foodName"),
     value: intake.avg === null ? "–" : num(Math.round(intake.avg / 5) * 5),
     unit: t("topics.food.unit"),
     words: treatsHigh ? t("topics.food.treatsHigh", { share }) : kcalGoal ? t("topics.food.goal", { kcal: num(kcalGoal) }) : t("topics.food.noGoal"),
-    verdict: treatsHigh ? t("topics.food.tooManyTreats", { share, limit: percent(limit) }) : intake.avg === null ? t("topics.food.noData") : foodSentence(verdict, weight, kcalGoal, name),
+    verdict: verdict.vet ? t("feeding.vet") : treatsHigh ? t("topics.food.tooManyTreats", { share, limit: percent(limit) }) : intake.avg === null ? t("topics.food.noData") : foodSentence(verdict, weight, kcalGoal, name),
     basis: [intake.avg !== null && t("topics.food.basis", { count: intake.days.length }), share !== null && t("topics.food.treats", { share, limit: percent(limit) })].filter(Boolean).join(" "),
   };
 }
 
 function foodSentence(f: FoodTopic["verdict"], w: FoodTopic["weight"], kcalGoal: number | undefined, name: string) {
-  if (f.vet) return t("feeding.vet");
   switch (f.answer) {
     case "right":
       return t(w.trend === "falling" ? "topics.food.rightFalling" : w.trend === "rising" ? "topics.food.rightRising" : "topics.food.rightFlat", { name });
@@ -215,11 +218,12 @@ function trainingText({ name, tries, recent, before, lastDay }: TrainingTopic): 
 
 /** The health page's question about the weight. Yes and no only where they answer it. */
 export function weightQuestion(topic: WeightTopic, direction: string | undefined, name: string): { q: string; yes: string } {
-  const asked = topic.status !== "noData" && (direction === "lose" || direction === "gain");
   const { vet, state } = topic.verdict;
+  // In the range or past it the question is no longer whether the weight moves.
+  const asked = topic.status !== "noData" && state !== "inRange" && state !== "past" && (direction === "lose" || direction === "gain");
   return {
     q: asked ? t(direction === "lose" ? "health.q.losing" : "health.q.gaining", { name }) : t("health.q.weight"),
-    yes: !asked || vet || state === "past" ? "" : `${t(topic.status === "ok" ? "health.yes" : "health.no")} `,
+    yes: !asked || vet ? "" : `${t(topic.status === "ok" ? "health.yes" : "health.no")} `,
   };
 }
 
@@ -229,7 +233,9 @@ const factorName = (f: Connection["factor"], data: DogData) => (f.kind === "medi
 export const connectionName = (l: Connection, data: DogData) => l.factors.map((f) => factorName(f, data)).join(" + ");
 /** The same inside a sentence, where English doesn't capitalise ingredients. */
 export const suspectName = (l: Connection, data: DogData) => (lang() === "de" ? connectionName(l, data) : connectionName(l, data).toLowerCase());
-export const guess = (l: Connection, data: DogData) => t(l.verdict === "standsOut" ? "connections.probably" : "connections.maybe", { what: suspectName(l, data) });
+/** What the dog may not take: a guess, nothing found, or too little to say. */
+export const reactionText = ({ suspect, compared }: { suspect: Connection | null; compared: string[] }, data: DogData) => (suspect ? guess(suspect, data) : t(compared.length ? "connections.nothing" : "connections.tooFew"));
+const guess = (l: Connection, data: DogData) => t(l.verdict === "standsOut" ? "connections.probably" : "connections.maybe", { what: suspectName(l, data) });
 
 export function outcomeName({ outcome }: Connection, data: DogData) {
   return outcome.kind === "stool" ? t("topics.stoolName") : (data.behaviours.find((b) => b._id === outcome.id)?.name ?? "");

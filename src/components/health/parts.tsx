@@ -37,10 +37,13 @@ export function LogNow({ topic, tracked, onLog }: { topic: TopicFacts; tracked: 
   const behaviour = tracked.watched.find((b) => b._id === topic.id);
   const command = tracked.trained.find((c) => c._id === topic.id);
   const last = tracked.ratingsOf(topic.id).at(-1);
+  const rated = last && dayOf(last.at, timeZone) === today ? last.severity : null;
   return (
     <section className="card space-y-2 p-4">
       <h2 className="text-sm font-bold text-muted">{t(behaviour ? "health.todayHow" : "health.justPractised")}</h2>
-      {behaviour && <SeverityButtons name={behaviour.name} value={last && dayOf(last.at, timeZone) === today ? last.severity : null} onPick={(s) => void logger.behaviour(behaviour, s)} />}
+      {behaviour && <SeverityButtons name={behaviour.name} value={rated} onPick={(s) => void logger.behaviour(behaviour, s)} />}
+      {/* Another tap adds an entry, it does not correct the one shown. */}
+      {rated !== null && <p className="text-xs text-muted">{t("behaviours.hint")}</p>}
       {command && <ResultButtons name={command.name} onPick={(r) => void logger.trainingWithUndo(command, r)} />}
     </section>
   );
@@ -117,11 +120,11 @@ export function Recent({ topic, tracked }: { topic: TopicFacts; tracked: Tracked
   switch (topic.kind) {
     case "behaviour":
       only = "?only=behaviour";
-      rows = tracked.ratingsOf(topic.id).map((l) => ({ id: l._id, at: l.at, text: [`${severityMeta[l.severity].emoji} ${severityLabel(l.severity)}`, l.notes].filter(Boolean).join(" · ") }));
+      rows = tracked.ratingsOf(topic.id).slice(-5).map((l) => ({ id: l._id, at: l.at, text: [`${severityMeta[l.severity].emoji} ${severityLabel(l.severity)}`, l.notes].filter(Boolean).join(" · ") }));
       break;
     case "training":
       only = "?only=training";
-      rows = tracked.triesOf(topic.id).map((l) => ({ id: l._id, at: l.at, text: `${resultMeta[l.result].emoji} ${resultLabel(l.result)}` }));
+      rows = tracked.triesOf(topic.id).slice(-5).map((l) => ({ id: l._id, at: l.at, text: `${resultMeta[l.result].emoji} ${resultLabel(l.result)}` }));
       break;
     default:
       only = poop ? "" : `?only=${event}`;

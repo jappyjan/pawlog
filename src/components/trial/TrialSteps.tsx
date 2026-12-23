@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { trialStep, type Trial } from "../../lib/analysis/trial";
-import { diffDays, type Day } from "../../lib/analysis/dates";
+import { trialShare, trialStep, type Trial } from "../../lib/analysis/trial";
+import type { Day } from "../../lib/analysis/dates";
 import { BASELINE_DAYS } from "../../lib/analysis/thresholds";
 import { dayShort, ingredientList } from "../../lib/labels";
 
@@ -8,12 +8,11 @@ import { dayShort, ingredientList } from "../../lib/labels";
 export function TrialSteps({ trial, today }: { trial: Trial; today: Day }) {
   const { t } = useTranslation();
   const step = trialStep(trial, today);
-  const share = step.step === "reintro" ? 1 : Math.min(1, (diffDays(trial.start, today) + 1) / (trial.weeks * 7));
   // Either may go on longer than planned.
   const week = Math.min(step.week, step.step === "trial" ? step.weeks : step.reintro.weeks);
   const steps = [
     { label: t("trial.baselineStep"), sub: `${BASELINE_DAYS} d`, fill: 1, now: false },
-    { label: t("trial.weekStep"), sub: step.step === "trial" ? t("trial.week", { week, weeks: step.weeks }) : "", fill: share, now: step.step === "trial" },
+    { label: t("trial.weekStep"), sub: step.step === "trial" ? t("trial.week", { week, weeks: step.weeks }) : "", fill: trialShare(trial, today), now: step.step === "trial" },
     { label: t("trial.reintroStep"), sub: "", fill: step.step === "reintro" ? 1 : 0, now: step.step === "reintro" },
   ];
   return (

@@ -124,7 +124,7 @@ function Row({ row, label, change }: { row: PatternRow; label: string; change?: 
         {row.factor.kind === "medication" && notable && <p>{t("agree.med")}</p>}
       </div>
       {row.verdict === "fewPeriods" && (
-        <Link to={compareLink(change)} className="mt-1 inline-block text-sm font-semibold text-brand">{t("patterns.beforeAfter")}</Link>
+        <Link to={compareLink(change)} state={{ from: "/patterns" }} className="mt-1 inline-block text-sm font-semibold text-brand">{t("patterns.beforeAfter")}</Link>
       )}
     </li>
   );

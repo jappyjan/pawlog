@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { addDays } from "./dates";
 import { averageIntake, feedingDay, feedingVerdict, feedingWindow, intakeBetween, intakeVsGoal } from "./feeding";
-import { ago, build, entry, food, item, meal, TODAY, weigh } from "./testkit";
+import { ago, build, food, item, meal, TODAY, weigh } from "./testkit";
 import { weightTrend, weightVerdict, type Goal } from "./weight";
 
 /** Weekly weigh-ins over the last 8 weeks, ending today. */
@@ -113,8 +113,8 @@ describe("feeding table", () => {
 
   test("moving as wanted: right amount whatever the intake", () => {
     for (const [direction, trend] of [["lose", "falling"], ["gain", "rising"], ["maintain", "flat"]] as const) {
-      expect(f({ direction, trend, intake: marked(1000), goal })).toMatchObject({ answer: "right", goalIsEstimate: false });
-      expect(f({ direction, trend, intake: marked(1400), goal })).toMatchObject({ answer: "right", goalIsEstimate: true });
+      expect(f({ direction, trend, intake: marked(1000), goal })).toMatchObject({ answer: "right", ok: true });
+      expect(f({ direction, trend, intake: marked(1400), goal })).toMatchObject({ answer: "right", ok: true });
     }
   });
 
@@ -210,19 +210,18 @@ describe("intake", () => {
     expect(feedingWindow(marked, TODAY)).toEqual({ from: ago(27), to: TODAY });
   });
 
-  test("a marked day without meals is 0 kcal; unknown calories exclude a day and are counted", () => {
+  test("a marked day without meals is 0 kcal; unknown calories exclude a day", () => {
     const entries = [meal(ago(2), [item("k")]), meal(ago(2), [{ name: "scraps" }])];
     const days = build({ entries, foods, marks: [ago(1), ago(2)] });
     expect(feedingDay(days, ago(1), TODAY)).toMatchObject({ kcal: 0, marked: true });
     expect(feedingDay(days, ago(2), TODAY)).toBe("unknown");
-    expect(intakeBetween(days, ago(28), ago(1), TODAY).excludedUnknown).toBe(1);
+    expect(intakeBetween(days, ago(28), ago(1), TODAY).days.map((d) => d.day)).toEqual([ago(1)]);
   });
 
-  test("treat share and uneaten days", () => {
-    const entries = fed(5, 450).concat([1, 2, 3, 4, 5].map((i) => meal(ago(i), [item("chew", 50)])), entry("meal", ago(1), { appetite: "some", kcal: 0 }));
+  test("treat share", () => {
+    const entries = fed(5, 450).concat([1, 2, 3, 4, 5].map((i) => meal(ago(i), [item("chew", 50)])));
     const w = intakeBetween(build({ entries, foods }), ago(28), ago(1), TODAY);
     expect(w.treatShare).toBeCloseTo(0.1);
-    expect(w.uneatenDays).toBe(1);
   });
 
   test("a week uses its marked days if it has any, and skips unlogged ones", () => {

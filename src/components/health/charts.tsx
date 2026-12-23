@@ -8,6 +8,7 @@ import { weeksOf, type TopicFacts, type Week, type WeightTopic } from "../../lib
 import { weighDays } from "../../lib/analysis/weight";
 import { useApp } from "../../lib/app";
 import { dayLong, dayShort, num } from "../../lib/labels";
+import { SUMMARY_DAYS } from "../../lib/analysis/thresholds";
 import { spread, spreadCss } from "../../lib/spread";
 import { sideOf, statusText, topicText, topicValue } from "../../lib/topicText";
 import type { DogData } from "../../lib/useDogData";
@@ -193,7 +194,7 @@ const STOOL = { firm: "bg-emerald-500", loose: "bg-orange-400", warn: "bg-red-60
 /** One square per day of the last four weeks: firm, loose, or a warning sign. `small` fits a card that is one link. */
 export function StoolStrip({ data, small }: { data: DogData; small?: boolean }) {
   const { t } = useTranslation();
-  const list = dayRange(addDays(data.today, -27), data.today).map((day) => {
+  const list = dayRange(addDays(data.today, -(SUMMARY_DAYS - 1)), data.today).map((day) => {
     const d = data.days.get(day);
     return { day, state: d?.warnings ? "warn" : !d?.stool ? "none" : d.stool.loose ? "loose" : "firm" } as const;
   });

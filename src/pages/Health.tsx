@@ -5,10 +5,11 @@ import { Link } from "react-router";
 import { More, NumberCard, ReactionCard, StatusMark, WideCard } from "../components/health/cards";
 import { Mini, StoolStrip } from "../components/health/charts";
 import { goalOf, rangeText } from "../components/health/goal";
+import { LINK_DAYS } from "../lib/analysis/links";
 import type { Status } from "../lib/analysis/summary";
 import { behaviourAnswer, overall, trainingAnswer, watchFirst, type TopicFacts, type TopicKind } from "../lib/analysis/topics";
 import { useApp } from "../lib/app";
-import { guess, topicText, weightQuestion } from "../lib/topicText";
+import { reactionText, topicText, weightQuestion } from "../lib/topicText";
 import { useDogData } from "../lib/useDogData";
 import { useTopics, type Topics } from "../lib/useTopics";
 import { useTracked } from "../lib/useTracked";
@@ -16,7 +17,7 @@ import { useTracked } from "../lib/useTracked";
 /** The questions one has about a dog, each answered in a sentence and backed by cards that open their topic. */
 export function Health() {
   const { t } = useTranslation();
-  const data = useDogData({ days: 182 }, { baseline: true });
+  const data = useDogData({ days: LINK_DAYS }, { baseline: true });
   const stats = useTopics(data, useTracked());
   return (
     <div className="space-y-4">
@@ -67,8 +68,8 @@ function Report({ stats }: { stats: Topics }) {
     {
       id: "reaction",
       q: t("health.q.reaction", { name: dog.name }),
-      a: suspect ? guess(suspect, data) : t("connections.nothing"),
-      status: suspect ? null : compared ? "ok" : "noData",
+      a: reactionText(stats, data),
+      status: suspect ? null : compared.length ? "ok" : "noData",
       cards: suspect || trial ? <ReactionCard stats={stats} /> : <span className="col-span-full"><More to="/health/reaction">{t("connections.all")}</More></span>,
     },
     {

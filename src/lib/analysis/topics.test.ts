@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { dayRange } from "./dates";
-import { aroundChange, behaviourAnswer, blocks, overall, stoolWarningIn, topicsOf, trainingAnswer, trainingTopic, watchFirst, weeksOf, type BehaviourTopic, type TopicInput, type Try } from "./topics";
+import { aroundChange, behaviourAnswer, blocks, changesFor, overall, stoolWarningIn, topicsOf, trainingAnswer, trainingTopic, watchFirst, weeksOf, type BehaviourTopic, type TopicInput, type Try } from "./topics";
 import { ago, at, build, entry, food, item, meal, note, TODAY, TZ, weigh } from "./testkit";
+import type { Trial } from "./trial";
 import type { BehaviourEntry, Entry, FoodInfo } from "./types";
 
 type Extra = Partial<Omit<TopicInput, "days" | "entries">> & { entries?: Entry[]; notes?: BehaviourEntry[]; foods?: FoodInfo[]; marks?: string[] };
@@ -49,6 +50,13 @@ describe("behaviour", () => {
     expect(topic(input({ behaviours: [lick], notes: phases(2, 2) }), "lick")).toMatchObject({ change: "same", high: true, status: "watch" });
   });
 
+  const trial = { id: "t", mode: "only", ingredients: ["duck"], start: ago(9), weeks: 8, status: "active", reintros: [], manualSlips: [], ignoredSlips: [] } as Trial;
+  test("a running trial is compared with the time before it", () => {
+    const i = input({ behaviours: [lick], trial, notes: [...span(37, 10).map((d) => note(d, 3)), ...span(9, 0).map((d) => note(d, 1))], entries: [...span(37, 10).map((d) => poop(d, 5)), ...span(9, 0).map((d) => poop(d, 3))] });
+    expect(topic(i, "lick")).toMatchObject({ change: "better", againstBaseline: true, days: 10, after: { n: 10 } });
+    expect(topic(i, "stool")).toMatchObject({ againstBaseline: true, looseBefore: 1, looseAfter: 0 });
+  });
+
   const b = (change: BehaviourTopic["change"], status: BehaviourTopic["status"] = "ok") => ({ change, status }) as BehaviourTopic;
   test("one answer for all of them, without the ones that can't be compared yet", () => {
     expect(behaviourAnswer([])).toEqual({ answer: "none", status: "noData" });
@@ -57,6 +65,7 @@ describe("behaviour", () => {
     expect(behaviourAnswer([b("better"), b("same")])).toEqual({ answer: "partlyBetter", status: "ok" });
     expect(behaviourAnswer([b("better"), b("worse", "watch")])).toEqual({ answer: "partlyWorse", status: "watch" });
     expect(behaviourAnswer([b("worse", "watch")])).toEqual({ answer: "worse", status: "watch" });
+    expect(behaviourAnswer([b("better"), b(null, "watch")])).toEqual({ answer: "partlyBetter", status: "watch" });
     expect(behaviourAnswer([b("same", "watch")])).toEqual({ answer: "same", status: "watch" });
   });
 });
@@ -100,6 +109,29 @@ describe("weight, food and walks", () => {
     expect(topic(input({ foods, entries: meals(20), marks: span(14, 1), kcalGoal: 900 }), "food")).toMatchObject({ treatsHigh: false, status: "ok", verdict: { vsGoal: "under" } });
   });
 
+  test("food follows the weight, then the calorie goal", () => {
+    const foods = [food("kibble")];
+    const eats = (kcal: number, weights: number[], goal: TopicInput["goal"] = {}, kcalGoal?: number) =>
+      topic(input({ foods, goal, kcalGoal, marks: span(28, 1), entries: [...span(28, 1).map((d) => meal(d, [item("kibble", kcal)])), ...weights.map((kg, i) => weigh(ago(7 * (weights.length - 1 - i)), kg))] }), "food");
+    expect(eats(700, [], {}, 500)).toMatchObject({ status: "watch", verdict: { vsGoal: "over" } });
+    expect(eats(500, [22, 22, 22, 22], { direction: "lose", maxKg: 20 }, 500)).toMatchObject({ status: "watch", verdict: { answer: "notLosing" } });
+    expect(eats(700, [22, 21.8, 21.6, 21.4], { direction: "lose", maxKg: 20 }, 500)).toMatchObject({ status: "ok", verdict: { answer: "right" } });
+    expect(eats(500, [19, 19, 19, 19], { direction: "lose", minKg: 18, maxKg: 20 }, 500)).toMatchObject({ status: "ok", verdict: { answer: "right" } });
+  });
+
+  test("the dog's own treat limit counts", () => {
+    const foods = [food("kibble"), food("chew", { kind: "treat" })];
+    const entries = span(14, 1).flatMap((d) => [meal(d, [item("kibble", 850)]), meal(d, [item("chew", 150)], { mealKind: "treat" })]);
+    expect(topic(input({ foods, entries }), "food")).toMatchObject({ treatsHigh: true });
+    expect(topic(input({ foods, entries, treatLimitPct: 20 }), "food")).toMatchObject({ treatsHigh: false, status: "ok" });
+  });
+
+  test("exactly the needed share of the walk goal is enough", () => {
+    const walks = (now: number) => [...span(56, 29).map((d) => entry("walk", d, { durationMin: 90 })), ...span(25, 1).flatMap((d, i) => Array.from({ length: i < now ? 3 : 2 }, () => entry("walk", d, { durationMin: 10 })))];
+    expect(topic(input({ entries: walks(10) }), "walking")).toMatchObject({ change: "worse", walks: { avg: 2.4 }, status: "ok" });
+    expect(topic(input({ entries: walks(9) }), "walking")).toMatchObject({ status: "watch" });
+  });
+
   test("fewer minutes only need watching when the walks fall short of the goal too", () => {
     const walks = (n: number) => [...span(56, 29).map((d) => entry("walk", d, { durationMin: 90 })), ...span(28, 1).flatMap((d) => Array.from({ length: n }, () => entry("walk", d, { durationMin: 60 / n })))];
     expect(topic(input({ entries: walks(1) }), "walking")).toMatchObject({ change: "worse", status: "watch" });
@@ -120,7 +152,9 @@ describe("training", () => {
 
   test("does not compare before both tens are full", () => {
     expect(of(tries(...ten(5), 2, 2))).toMatchObject({ change: null, before: null, status: "ok", tries: 12 });
+    expect(of(tries(...ten(5), ...ten(5).slice(1)))).toMatchObject({ before: null });
     expect(of(tries(2, 2))).toMatchObject({ change: null, status: "noData" });
+    expect(of(tries(2, 2, 2))).toMatchObject({ status: "ok" });
   });
 
   test("the answer is honest about too few tries and about getting worse", () => {
@@ -158,6 +192,22 @@ describe("week by week", () => {
 });
 
 describe("around a change", () => {
+  test("only changes that may show in the topic are marked", () => {
+    const changes = (["food", "vet", "medStart", "trialStart"] as const).map((kind) => ({ kind, day: ago(10) }));
+    const kinds = (kind: "stool" | "food" | "training", trials: { start: string }[] = [], from = ago(20)) => changesFor(kind, changes, trials, from, TODAY).map((c) => c.kind);
+    expect(kinds("stool")).toEqual(["food", "vet", "medStart", "trialStart"]);
+    expect(kinds("stool", [{ start: ago(10) }])).toEqual(["vet", "medStart", "trialStart"]);
+    expect(kinds("food")).toEqual(["food", "medStart", "trialStart"]);
+    expect(kinds("training")).toEqual([]);
+    expect(kinds("stool", [], ago(9))).toEqual([]);
+  });
+
+  test("stool and weight are compared too", () => {
+    const entries = [...span(20, 11).map((d) => poop(d, 5)), ...span(10, 0).map((d) => poop(d, 3)), weigh(ago(20), 22), weigh(ago(12), 22), weigh(ago(8), 20), weigh(ago(1), 20)];
+    expect(aroundChange(input({ entries }), { kind: "stool", id: "stool" }, ago(10))).toEqual({ before: 1, after: 0, change: "better" });
+    expect(aroundChange(input({ entries }), { kind: "weight", id: "weight" }, ago(10))).toEqual({ before: 22, after: 20, change: "down" });
+  });
+
   test("compares equal windows of the topic", () => {
     const i = input({ notes: [...span(20, 11).map((d) => note(d, 2)), ...span(10, 0).map((d) => note(d, 1))] });
     expect(aroundChange(i, { kind: "behaviour", id: "lick" }, ago(10))).toEqual({ before: 2, after: 1, change: "better" });

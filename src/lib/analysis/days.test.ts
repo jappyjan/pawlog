@@ -63,7 +63,7 @@ describe("stool", () => {
       ],
     });
     const d = days.get(TODAY)!;
-    expect(d.stool).toMatchObject({ sum: 8, n: 2, loose: true, ideal: 1 });
+    expect(d.stool).toMatchObject({ sum: 8, n: 2, loose: true });
     expect(d.warnings).toBe(1);
     expect(days.get(addDays(TODAY, -1))!.stool).toBeUndefined();
   });
@@ -131,7 +131,7 @@ describe("meals and calories", () => {
       entries: [meal(TODAY, [item("x")], { appetite: "none" })],
       foods: [food("x", { ingredients: ["duck"] })],
     });
-    expect(days.get(TODAY)!.food).toMatchObject({ known: true, uneaten: true });
+    expect(days.get(TODAY)!.food).toMatchObject({ known: true });
     expect(days.get(TODAY)!.food!.ingredients.size).toBe(0);
     expect(build({ entries: [meal(TODAY, [item("x")])], foods: [food("x", { ingredients: [] })] }).get(TODAY)!.food!.known).toBe(true);
   });

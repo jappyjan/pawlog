@@ -2,7 +2,6 @@ import { addDays, dayRange, type Day } from "./dates";
 import { compareBehaviour, compareStool, type Comparison, type Span, type StoolComparison } from "./compare";
 import type { Days } from "./days";
 import { nameKey, resolveItem, type FoodIndex } from "./foods";
-import { metricValue, stat } from "./metrics";
 import { BEHAVIOUR_HIGH, LOOSE_SHARE_HIGH, MIN_DAYS_AVERAGE, SUMMARY_DAYS } from "./thresholds";
 import { baselineSpan, type Trial } from "./trial";
 import type { Entry, FoodInfo } from "./types";
@@ -43,25 +42,6 @@ export function stoolRow(days: Days, today: Day, trial?: Trial): StoolComparison
         ? "watch"
         : "ok";
   return { ...c, status, warnings, againstBaseline: spans.againstBaseline };
-}
-
-/** Walking and digestion figures over the days of a span. */
-export function activity(days: Days, span: Span) {
-  const all = dayRange(span.from, span.to).map((d) => days.get(d));
-  const walks = stat(all.map((d) => d?.walk?.n));
-  const minutes = stat(all.map((d) => metricValue(d, { kind: "walking" })));
-  const poops = stat(all.map((d) => (d?.poops ? d.poops : null)));
-  const score = stat(all.map((d) => metricValue(d, { kind: "stool" })));
-  const stools = all.reduce((s, d) => s + (d?.stool?.n ?? 0), 0);
-  const ideal = all.reduce((s, d) => s + (d?.stool?.ideal ?? 0), 0);
-  return {
-    walks,
-    minutes,
-    poops,
-    score,
-    idealShare: stools ? ideal / stools : null,
-    warnings: all.reduce((s, d) => s + (d?.warnings ?? 0), 0),
-  };
 }
 
 export type UsedUnknown = {

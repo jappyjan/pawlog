@@ -1,10 +1,10 @@
-import { addDays, dayRange, diffDays, type Day } from "./dates";
+import { addDays, dayRange, type Day } from "./dates";
 import type { Days } from "./days";
 import { factorContext, factorsOf } from "./factors";
 import { treatLimit } from "./feeding";
 import type { FoodIndex } from "./foods";
 import { isWorse, judge, measure, WINDOWS, type Factor, type Outcome, type PatternRow } from "./patterns";
-import { trialSlips, trialStep, type Trial, type TrialStep } from "./trial";
+import { trialShare, trialSlips, trialStep, type Trial, type TrialStep } from "./trial";
 import type { Entry } from "./types";
 
 /** How far back connections are looked for. */
@@ -21,9 +21,9 @@ const outcomeKey = (o: Outcome) => (o.kind === "stool" ? "stool" : o.id);
 
 /**
  * Ingredients and medication against every behaviour and stool, judged as one family and
- * strongest first. `compared` is false while there are too few days to compare anything.
+ * strongest first. `compared` names the behaviours (and "stool") with enough data to judge anything.
  */
-export function connections(input: { days: Days; medicationDays: Map<string, Set<Day>>; today: Day; behaviours: string[]; treatLimitPct?: number }): { links: Connection[]; compared: boolean } {
+export function connections(input: { days: Days; medicationDays: Map<string, Set<Day>>; today: Day; behaviours: string[]; treatLimitPct?: number }): { links: Connection[]; compared: string[] } {
   const { days, medicationDays, today } = input;
   const from = addDays(today, -(LINK_DAYS - 1));
   const ctx = factorContext(days, medicationDays, treatLimit(input.treatLimitPct));
@@ -39,7 +39,7 @@ export function connections(input: { days: Days; medicationDays: Map<string, Set
     if (same) same.factors.push(r.factor);
     else groups.set(key, { ...r, factors: [r.factor], worse: isWorse(r) });
   }
-  return { links: [...groups.values()], compared: rows.some((r) => r.verdict !== "tooFew") };
+  return { links: [...groups.values()], compared: [...new Set(rows.filter((r) => r.verdict !== "tooFew" && r.verdict !== "fewPeriods").map((r) => outcomeKey(r.outcome)))] };
 }
 
 /** The ingredient most likely behind worse days, if there is any. */
@@ -57,13 +57,14 @@ export function byOutcome(links: Connection[]): { key: string; links: Connection
   return [...groups].map(([key, links]) => ({ key, links }));
 }
 
-export const linksFor = (links: Connection[], topic: { kind: string; id: string }) => links.filter((l) => outcomeKey(l.outcome) === (topic.kind === "stool" ? "stool" : topic.id));
+/** `id` is a behaviour's, or "stool", as in the topic's address. */
+export const linksFor = (links: Connection[], id: string) => links.filter((l) => outcomeKey(l.outcome) === id);
 
 /** How far a running trial is, and how often something slipped in. */
 export function trialProgress(trial: Trial, entries: Entry[], foods: FoodIndex, timeZone: string, today: Day): { share: number; step: TrialStep; slips: number } {
   const { slips } = trialSlips(trial, entries, foods, timeZone, today);
   return {
-    share: Math.max(0, Math.min(1, (diffDays(trial.start, today) + 1) / (trial.weeks * 7))),
+    share: trialShare(trial, today),
     step: trialStep(trial, today),
     slips: slips.filter((s) => s.source === "manual" || !s.ignored).length,
   };

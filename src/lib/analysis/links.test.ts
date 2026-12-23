@@ -23,7 +23,7 @@ describe("connections", () => {
     const worse = links.filter((l) => l.worse);
     expect(worse).toHaveLength(1);
     expect(worse[0].factors.map((f) => f.id).sort()).toEqual(["chicken", "rice"]);
-    expect(compared).toBe(true);
+    expect(compared).toEqual(["lick"]);
   });
 
   test("the suspect is an ingredient that goes with worse days", () => {
@@ -42,12 +42,25 @@ describe("connections", () => {
     const poops = calendar.map((d) => entry("poop", d, { stoolScore: on(d) ? 5 : 3 }));
     const both = connections({ days: build({ entries: [...entries, ...poops], behaviours, foods }), medicationDays: new Map(), today: TODAY, behaviours: ["lick"] }).links;
     expect(byOutcome(both).map((g) => g.key).sort()).toEqual(["lick", "stool"]);
-    expect(linksFor(both, { kind: "stool", id: "stool" }).every((l) => l.outcome.kind === "stool")).toBe(true);
-    expect(linksFor(both, { kind: "behaviour", id: "lick" }).length).toBeGreaterThan(0);
+    expect(linksFor(both, "stool").every((l) => l.outcome.kind === "stool")).toBe(true);
+    expect(linksFor(both, "lick").length).toBeGreaterThan(0);
+  });
+
+  test("differences too small to matter are no connection", () => {
+    // Food alternates every 20 days while the itching changes daily.
+    const alternating = calendar.map((d, i) => meal(d, [item(Math.floor(i / 20) % 2 ? "chickenKibble" : "salmonKibble")]));
+    const days = build({ entries: alternating, behaviours: calendar.map((d, i) => note(d, i % 2 ? 1 : 0)), foods });
+    expect(connections({ days, medicationDays: new Map(), today: TODAY, behaviours: ["lick"] })).toEqual({ links: [], compared: ["lick"] });
+  });
+
+  test("food given in a single stretch is too little to judge", () => {
+    const once = calendar.map((d, i) => meal(d, [item(i < 90 ? "chickenKibble" : "salmonKibble")]));
+    const days = build({ entries: once, behaviours: calendar.map((d, i) => note(d, i % 2 ? 1 : 0)), foods });
+    expect(connections({ days, medicationDays: new Map(), today: TODAY, behaviours: ["lick"] })).toEqual({ links: [], compared: [] });
   });
 
   test("with next to no data nothing was compared", () => {
-    expect(connections({ days: build({}), medicationDays: new Map(), today: TODAY, behaviours: ["lick"] })).toEqual({ links: [], compared: false });
+    expect(connections({ days: build({}), medicationDays: new Map(), today: TODAY, behaviours: ["lick"] })).toEqual({ links: [], compared: [] });
   });
 });
 
@@ -55,4 +68,6 @@ test("a trial's progress counts slips that were not ruled out", () => {
   const trial: Trial = { id: "t", mode: "only", ingredients: ["salmon"], start: ago(13), weeks: 4, status: "active", reintros: [], manualSlips: [{ id: "m", day: ago(5), text: "found something" }], ignoredSlips: ["ruledOut"] } as unknown as Trial;
   const list = [meal(ago(3), [item("chickenKibble")]), { ...meal(ago(2), [item("chickenKibble")]), id: "ruledOut" }, meal(ago(1), [item("salmonKibble")])];
   expect(trialProgress(trial, list, indexFoods(foods), TZ, TODAY)).toEqual({ share: 0.5, step: { step: "trial", week: 2, weeks: 4 }, slips: 2 });
+  const reintro = { ...trial, reintros: [{ id: "r", ingredients: ["chicken"], start: ago(1), weeks: 2 }] };
+  expect(trialProgress(reintro, [], indexFoods(foods), TZ, TODAY)).toMatchObject({ share: 1, step: { step: "reintro" } });
 });
