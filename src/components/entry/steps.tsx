@@ -12,7 +12,7 @@ import { onDay } from "../../lib/dayLog";
 import { errorMessage, startOfLocalDay, whenLabel } from "../../lib/format";
 import { resultMeta, SUGGESTED_COMMANDS, type TrainingCommand, type TrainingLog, type TrainingResult } from "../../lib/training";
 import { useLogger } from "../../lib/useLogger";
-import { firstWhen, whenAt } from "../../lib/when";
+import { customWhen, firstWhen, pastAt, whenAt } from "../../lib/when";
 import { useToast } from "../Toast";
 import { WhenField } from "../WhenField";
 import { ResultButtons, SeverityButtons } from "./RateButtons";
@@ -62,13 +62,15 @@ export function TrainingStep({ command, tries, past, onDone }: { command: Traini
   // Only what was logged here can be undone here, never someone else's try.
   const [mine, setMine] = useState<Id<"trainingLogs">[]>([]);
   const today = startOfLocalDay();
-  const at = past ? whenAt(when) : today;
+  const at = past ? pastAt(when) : today;
   const day = Number.isFinite(at) ? startOfLocalDay(at) : null;
   const shown = day === null ? [] : onDay(tries, day);
   const count = shown.length;
 
   const log = async (result: TrainingResult) => {
     if (day === null) return toast({ text: t("log.pickTime"), error: true });
+    // A try can't lie ahead: say so in the field instead of logging another day than it shows.
+    if (past && whenAt(when) > at) setWhen(customWhen(at));
     const id = await logger.training(command, result, past ? at : undefined);
     if (id) setMine((ids) => [...ids, id]);
   };
@@ -134,7 +136,7 @@ export function NewStep({ what, existing, onCreated, onLeave }: { what: "behavio
           if (name.trim()) void create(name.trim());
         }}
       >
-        <input id="new-name" className="input min-w-0 flex-1" value={name} onChange={(e) => setName(e.target.value)} aria-label={t("common.name")} placeholder={t("entry.ownName")} />
+        <input id="new-name" maxLength={60} className="input min-w-0 flex-1" value={name} onChange={(e) => setName(e.target.value)} aria-label={t("common.name")} placeholder={t("entry.ownName")} />
         <button className="btn-primary" disabled={busy || !name.trim()}>{t("entry.next")}</button>
       </form>
       {archived > 0 && (

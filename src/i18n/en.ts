@@ -73,6 +73,7 @@ export const en = {
     dayShort: "d MMM",
     dayLong: "EEE d MMM",
     dayFull: "d MMM yyyy",
+    dayYear: "EEE, d MMM yyyy",
     monthYear: "MMMM yyyy",
   },
   goals: {

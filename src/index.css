@@ -56,6 +56,8 @@ html, body { overflow-x: clip; }
 input, select, textarea { font-size: max(16px, 1em); }
 /* Keep the page behind an open sheet from scrolling. */
 html:has(dialog[open]) { overflow: hidden; }
+/* Nothing outside an open sheet can be tapped, so a toast with a button waits until it is closed. */
+body:has(dialog:modal) [data-undo] { display: none; }
 body {
   background: var(--color-bg);
   color: var(--color-ink);

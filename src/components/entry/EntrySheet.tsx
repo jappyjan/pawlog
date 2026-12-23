@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import type { EventType } from "../../lib/events";
 import { useTracked, type Tracked } from "../../lib/useTracked";
-import { EventForm, EventSheet, kindLabel } from "../EventSheet";
+import { EventForm, EventSheet, kindLabel, useFormStart } from "../EventSheet";
 import { FoodChangeForm } from "../FoodChangeSheet";
 import { Sheet } from "../Sheet";
 import { Kinds, type Step } from "./Kinds";
@@ -26,6 +26,7 @@ export function EntrySheet({ open, onClose, initialType, event, past }: { open: 
 function AnySheet({ open, onClose, past }: { open: boolean; onClose: () => void; past?: boolean }) {
   const { t } = useTranslation();
   const tracked = useTracked();
+  useFormStart(open);
   const [picked, setStep] = useState<Step | null>(null);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {

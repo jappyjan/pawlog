@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { Plus } from "lucide-react";
@@ -85,6 +85,13 @@ function List({ toggle }: { toggle: ReactNode }) {
     setOwnDays(OWN_DAYS);
     setParams(f ? { only: f } : {}, { replace: true });
   };
+  // A filter from the address may be far to the right; only the row is scrolled, not the page.
+  const chips = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = chips.current;
+    const on = row?.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (row && on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  }, [filter]);
   const label = (f: Filter) => (f === "behaviour" ? `🐾 ${t("entry.behaviour")}` : f === "training" ? `🎓 ${t("training.title")}` : `${EVENT_META[f].emoji} ${eventTypeLabel(f)}`);
 
   return (
@@ -96,7 +103,7 @@ function List({ toggle }: { toggle: ReactNode }) {
         </button>
       </div>
       {toggle}
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+      <div ref={chips} className="relative -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
         {[undefined, ...FILTERS].map((f) => (
           <button key={f ?? "all"} type="button" onClick={() => pick(f)} className={`chip shrink-0 ${filter === f ? "chip-on" : ""}`} aria-pressed={filter === f}>
             {f ? label(f) : t("history.all")}

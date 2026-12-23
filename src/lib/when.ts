@@ -9,3 +9,6 @@ export const customWhen = (at: number): When => ({ mode: "custom", value: toLoca
 
 /** NaN while the date field is empty. */
 export const whenAt = (w: When) => (w.mode === "ago" ? Date.now() - w.minutes * 60_000 : fromLocalInput(w.value));
+
+/** The same, but never ahead of now. */
+export const pastAt = (w: When, now = Date.now()) => Math.min(whenAt(w), now);

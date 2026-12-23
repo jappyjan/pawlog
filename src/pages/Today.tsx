@@ -54,7 +54,7 @@ export function Today() {
     if (!quick && !logType && !add) return;
     if (add) setSheet({});
     if (quick === "walk" && !dog.walkStartedAt) void startWalk({ dogId: dog._id });
-    if (logType && logType in EVENT_META) setSheet({ type: logType as EventType });
+    if (logType && Object.hasOwn(EVENT_META, logType)) setSheet({ type: logType as EventType });
     setParams({}, { replace: true });
   }, [params, dog, startWalk, setParams]);
 

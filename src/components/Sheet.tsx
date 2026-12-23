@@ -62,7 +62,7 @@ export function Sheet({
     >
       {open && (
         <div className="pb-safe">
-          <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-card px-5 pb-2 pt-4">
+          <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-card px-5 pb-0.5 pt-4">
             <div className="flex min-w-0 items-center gap-1">
               {onBack && (
                 <button type="button" className="btn-ghost -ml-2 size-10 shrink-0 p-0" aria-label={i18n.t("common.back")} onClick={onBack}>
@@ -73,11 +73,12 @@ export function Sheet({
                 {title}
               </h2>
             </div>
-            <button type="button" className="btn-ghost -mr-2 size-10 p-0" aria-label={i18n.t("common.close")} onClick={() => ref.current?.close()}>
+            <button type="button" className="btn-ghost -mr-2 size-10 shrink-0 p-0" aria-label={i18n.t("common.close")} onClick={() => ref.current?.close()}>
               <X className="size-5" />
             </button>
           </div>
-          <div className="px-5 pb-6">{children}</div>
+          {/* Room at the top, or the header would cover the outline of a focused or chosen first row. */}
+          <div className="px-5 pb-6 pt-1.5">{children}</div>
         </div>
       )}
     </dialog>,

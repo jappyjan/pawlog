@@ -39,6 +39,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((t) => (
           <div
             key={t.id}
+            data-undo={t.action || t.actions ? "" : undefined}
             className={`pointer-events-auto flex w-full max-w-md flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl px-4 py-3 text-sm font-medium shadow-lg ${
               t.error ? "bg-red-600 text-white" : "bg-ink text-bg"
             }`}

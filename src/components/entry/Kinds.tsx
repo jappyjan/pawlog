@@ -87,7 +87,7 @@ function Tile({ icon, label, sub, onClick }: { icon: ReactNode; label: string; s
   return (
     <button type="button" onClick={onClick} className="flex min-w-0 flex-col items-center gap-1.5 rounded-2xl border border-line bg-bg px-1 py-2.5 font-semibold transition active:scale-95 active:bg-brand-soft">
       {icon}
-      <span className="max-w-full hyphens-auto break-words text-center text-[13px] leading-tight min-[360px]:text-sm">{label}</span>
+      <span className="line-clamp-3 max-w-full hyphens-auto break-words text-center text-[13px] leading-tight min-[360px]:text-sm">{label}</span>
       {sub && <span className="flex max-w-full items-center gap-1 text-xs font-medium leading-tight text-muted">{sub}</span>}
     </button>
   );

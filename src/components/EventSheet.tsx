@@ -55,12 +55,22 @@ const NOTES_FIRST: EntryKind[] = ["vet", "symptom", "note"];
 
 type FormProps = { kind: EntryKind; event?: Doc<"events">; past?: boolean; onDone: () => void };
 
+/** What a form starts from. The entry dialog asks for it as it opens, so that a chosen form is there at once, also offline. */
+export function useFormStart(load = true) {
+  const { dog } = useApp();
+  const args = load ? { dogId: dog._id } : "skip";
+  return { last: useQuery(api.events.lastMeal, args), savedMeals: useQuery(api.meals.list, args), foods: useQuery(api.foods.all, load ? {} : "skip") };
+}
+
+function Loading() {
+  const { t } = useTranslation();
+  return <p className="py-2 text-sm text-muted" role="status">{t("common.loading")}</p>;
+}
+
 /** The form, once the foods and the last meal it starts from are here. */
 export function EventForm(props: FormProps) {
-  const { dog } = useApp();
-  const last = useQuery(api.events.lastMeal, { dogId: dog._id });
-  const foods = useQuery(api.foods.all, {});
-  if (last === undefined || foods === undefined) return null;
+  const { last, foods } = useFormStart();
+  if (last === undefined || foods === undefined) return <Loading />;
   return <Fields {...props} meal0={initialMeal(props.event, last, foods, props.kind === "treat")} />;
 }
 
@@ -111,7 +121,7 @@ function Fields({ kind, event, past, onDone, meal0 }: FormProps & { meal0: Meal 
   const medId = medPick ?? activeMeds[0]?._id ?? "";
   const amount = amountEdit ?? activeMeds.find((m) => m._id === medId)?.dosage ?? "";
 
-  if (kind === "meal" && !event && savedMeals === undefined) return null;
+  if (kind === "meal" && !event && savedMeals === undefined) return <Loading />;
 
   return (
     <form

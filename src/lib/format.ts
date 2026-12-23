@@ -38,7 +38,7 @@ export function dayLabel(ts: number) {
   if (isToday(ts)) return t("time.today");
   if (isYesterday(ts)) return t("time.yesterday");
   if (isTomorrow(ts)) return t("time.tomorrow");
-  return fmt(ts, "EEE, d MMM yyyy");
+  return fmt(ts, t("fmt.dayYear"));
 }
 
 /** date-fns format in the current UI language. */

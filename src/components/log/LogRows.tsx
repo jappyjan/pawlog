@@ -22,19 +22,19 @@ export function LogRows({ events, behaviour, training, tracked, medName, onOpen 
     const name = tracked.behaviours.find((b) => b._id === l.behaviourId)?.name ?? "";
     rows.push({
       at: l.at,
-      node: <Row key={l._id} at={l.at} by={l.byUserId} icon={<Badge icon={behaviourIcon(name)} tint={TINT.behaviour} />} title={name} detail={`${severityMeta[l.severity].emoji} ${severityLabel(l.severity)}`} note={l.notes} onClick={() => onOpen({ rating: l })} />,
+      node: <Row key={l._id} at={l.at} by={[l.byUserId]} icon={<Badge icon={behaviourIcon(name)} tint={TINT.behaviour} />} title={name} detail={`${severityMeta[l.severity].emoji} ${severityLabel(l.severity)}`} note={l.notes} onClick={() => onOpen({ rating: l })} />,
     });
   }
   for (const { at, tries } of sessions(training)) {
-    const [{ _id, byUserId, commandId, result }] = tries;
+    const [{ _id, commandId, result }] = tries;
     const detail = tries.length === 1 ? `${resultMeta[result].emoji} ${resultLabel(result)}` : t("entry.firstCues", { first: tries.filter((x) => x.result === 2).length, n: tries.length });
-    rows.push({ at, node: <Row key={_id} at={at} by={byUserId} icon={<Badge icon={TrainingIcon} tint={TINT.training} />} title={tracked.commands.find((c) => c._id === commandId)?.name ?? ""} detail={detail} onClick={() => onOpen({ tries })} /> });
+    rows.push({ at, node: <Row key={_id} at={at} by={[...new Set(tries.map((x) => x.byUserId))]} icon={<Badge icon={TrainingIcon} tint={TINT.training} />} title={tracked.commands.find((c) => c._id === commandId)?.name ?? ""} detail={detail} onClick={() => onOpen({ tries })} /> });
   }
   return <ul>{rows.sort((a, b) => b.at - a.at).map((r) => r.node)}</ul>;
 }
 
 /** Looks like an `EventRow`. */
-function Row({ at, by, icon, title, detail, note, onClick }: { at: number; by: Id<"users">; icon: ReactNode; title: string; detail: string; note?: string; onClick: () => void }) {
+function Row({ at, by, icon, title, detail, note, onClick }: { at: number; by: Id<"users">[]; icon: ReactNode; title: string; detail: string; note?: string; onClick: () => void }) {
   const { memberName, realName } = useApp();
   const { t } = useTranslation();
   return (
@@ -47,8 +47,8 @@ function Row({ at, by, icon, title, detail, note, onClick }: { at: number; by: I
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
           <span className="text-sm font-semibold tabular-nums">{time(at)}</span>
-          <UserBadge name={realName(by)} id={by} />
-          <span className="sr-only">{t("events.loggedBy", { who: memberName(by) })}</span>
+          <span className="flex gap-0.5">{by.map((id) => <UserBadge key={id} name={realName(id)} id={id} />)}</span>
+          <span className="sr-only">{t("events.loggedBy", { who: by.map(memberName).join(", ") })}</span>
         </span>
       </button>
     </li>
