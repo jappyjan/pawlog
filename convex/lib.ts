@@ -2,7 +2,7 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { EARLIEST_DAY } from "./limits";
+import { EARLIEST_AT, EARLIEST_DAY } from "./limits";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -91,4 +91,10 @@ export function bounded(text: string | undefined, max: number) {
   const t = text?.trim();
   if (t && t.length > max) throw new ConvexError("That text is too long");
   return t || undefined;
+}
+
+/** When something was logged for. A few minutes of clock skew is fine; anything later is a typo. */
+export function checkAt(at: number) {
+  if (!Number.isFinite(at) || at < EARLIEST_AT) throw new ConvexError("That date doesn't exist");
+  return Math.min(at, Date.now() + 5 * 60_000);
 }

@@ -178,6 +178,23 @@ await flush();
 await m(api.medications.setActive, { medicationId: itchMed, active: false });
 await m(api.medications.update, { medicationId: antibiotic, name: "Antibiotic A", dosage: "250 mg", notes: "", end: { endsOn: day(196), endsAt: at(196, 23) } });
 
+// Commands at different stages, practised in short sessions. Older versions can't date a try.
+if (!basic) {
+  const commands = [["Sit", 0.9, 0.97, 3], ["Come when called", 0.35, 0.75, 2], ["Leave it", 0.4, 0.35, 5]];
+  for (const [name, early, late, every] of commands) {
+    const commandId = await m(api.training.create, { dogId: nori, name });
+    for (let ago = 80; ago >= 0; ago--) {
+      if (ago % every) continue;
+      const p = early + (late - early) * (1 - ago / 80);
+      for (let i = 0; i < 3 + (ago % 3); i++) {
+        const when = at(ago, 16, 30 + i * 2);
+        if (when !== null) later(api.training.log, { commandId, result: chance(p) ? 2 : chance(0.6) ? 1 : 0, at: when });
+      }
+    }
+  }
+  await flush();
+}
+
 // ---- Pixel: a few weeks, full of gaps, no calories ----
 const pixel = await m(api.dogs.create, { name: "Pixel", breed: "Terrier", sex: "male", birthDate: "2023-02-01" });
 for (const ago of [40, 39, 36, 30, 29, 22, 15, 14, 9, 4, 2, 1]) {

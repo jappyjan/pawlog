@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import { clean, requireDog } from "./lib";
+import { checkAt, clean, requireDog } from "./lib";
 import { trainingResult } from "./schema";
 
 /** All commands of a dog plus every logged try (oldest first); stats are computed on the client. */
@@ -75,16 +75,16 @@ export const remove = mutation({
   },
 });
 
-/** Log one try of a command. */
+/** Log one try of a command; `at` defaults to now and may be in the past. */
 export const log = mutation({
-  args: { commandId: v.id("trainingCommands"), result: trainingResult, notes: v.optional(v.string()) },
-  handler: async (ctx, { commandId, result, notes }) => {
+  args: { commandId: v.id("trainingCommands"), result: trainingResult, at: v.optional(v.number()), notes: v.optional(v.string()) },
+  handler: async (ctx, { commandId, result, at, notes }) => {
     const { command, userId } = await own(ctx, commandId);
     return await ctx.db.insert("trainingLogs", {
       householdId: command.householdId,
       dogId: command.dogId,
       commandId,
-      at: Date.now(),
+      at: at === undefined ? Date.now() : checkAt(at),
       byUserId: userId,
       result,
       notes: notes?.trim() || undefined,

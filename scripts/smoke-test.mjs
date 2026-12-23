@@ -271,6 +271,36 @@ assert(await rejects(a.mutation(api.medications.update, { medicationId: medId, n
 const paws = await a.mutation(api.behaviours.create, { dogId, name: "Licking" });
 await b.mutation(api.behaviours.log, { behaviourId: paws, severity: 2 });
 
+/* ---------- Training tries and behaviour entries, now or some time ago ---------- */
+
+const sit = await a.mutation(api.training.create, { dogId, name: "Sit" });
+const tryOf = async (id) => (await b.query(api.training.list, { dogId })).logs.find((l) => l._id === id);
+const [hourAgo, inAWeek, badDate] = [Date.now() - 3_600_000, Date.now() + 7 * 86_400_000, "That date doesn't exist"];
+const tryNow = await a.mutation(api.training.log, { commandId: sit, result: 2, notes: " by the lake " });
+assert(Math.abs((await tryOf(tryNow)).at - Date.now()) < 60_000 && (await tryOf(tryNow)).notes === "by the lake", "a try without a time is logged now, as old clients do");
+const tryPast = await b.mutation(api.training.log, { commandId: sit, result: 1, at: hourAgo });
+assert((await tryOf(tryPast)).at === hourAgo, "a try can be logged for earlier");
+const tryFuture = await a.mutation(api.training.log, { commandId: sit, result: 0, at: inAWeek });
+assert((await tryOf(tryFuture)).at <= Date.now() + 6 * 60_000, "a try can't be dated in the future");
+for (const at of [NaN, -Infinity, Infinity, Date.UTC(1970, 5, 1)]) assert(await rejects(a.mutation(api.training.log, { commandId: sit, result: 1, at }), badDate), `a try at ${at} is refused`);
+
+const mild = await a.mutation(api.behaviours.log, { behaviourId: paws, severity: 1, at: hourAgo, notes: "evening" });
+const before = (await a.query(api.behaviours.list, { dogId })).logs.find((l) => l._id === mild);
+const change = { logId: mild, severity: 3, at: hourAgo - 60_000, notes: "  after the walk " };
+await b.mutation(api.behaviours.updateLog, change);
+const noted = async () => (await a.query(api.behaviours.list, { dogId })).logs.find((l) => l._id === mild);
+let entry = await noted();
+assert(entry.severity === 3 && entry.at === hourAgo - 60_000 && entry.notes === "after the walk", "the partner can correct a behaviour entry");
+assert(["byUserId", "dogId", "householdId", "behaviourId"].every((k) => entry[k] === before[k]), "a corrected entry keeps its author, dog and behaviour");
+await b.mutation(api.behaviours.updateLog, { ...change, at: inAWeek, notes: " " });
+entry = await noted();
+assert(entry.at <= Date.now() + 6 * 60_000 && entry.notes === undefined, "a corrected entry can't move to the future, and an empty note clears it");
+for (const at of [NaN, -Infinity, Date.UTC(1970, 5, 1)]) assert(await rejects(a.mutation(api.behaviours.updateLog, { ...change, at }), badDate), `moving an entry to ${at} is refused`);
+assert(await rejects(a.mutation(api.behaviours.updateLog, { ...change, notes: "x".repeat(1001) }), "That text is too long"), "a very long note is refused");
+await a.mutation(api.behaviours.removeLog, { logId: mild });
+assert(await rejects(a.mutation(api.behaviours.updateLog, change), "Entry not found"), "a deleted entry can't be corrected");
+const pawsLog = (await a.query(api.behaviours.list, { dogId })).logs.find((l) => l.behaviourId === paws)._id;
+
 // Months of history, including entries older than a year.
 const old = Date.now() - 400 * 86_400_000;
 const oldMonth = new Date(old).toISOString().slice(0, 7);
@@ -327,6 +357,8 @@ const writes = [
   ["foodChanges.dismiss", api.foodChanges.dismiss, { dogId, day: today, key: "x" }],
   ["foodChanges.remove", api.foodChanges.remove, { changeId: markerId }],
   ["medications.update", api.medications.update, { medicationId: medId, name: "x", end: null, startedOn: today }],
+  ["behaviours.updateLog", api.behaviours.updateLog, { logId: pawsLog, severity: 0, at: Date.now() }],
+  ["training.log", api.training.log, { commandId: sit, result: 2, at: hourAgo }],
 ];
 for (const [name, fn, args, reason] of writes) assert(await rejects(outsider.mutation(fn, args), reason ?? "Not allowed"), `outsider cannot use ${name}`);
 

@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import { clean, requireDog } from "./lib";
+import { bounded, checkAt, clean, requireDog } from "./lib";
 import { behaviourSeverity } from "./schema";
 
 /** All tracked behaviours of a dog plus every observation (oldest first); trends are computed on the client. */
@@ -95,6 +95,17 @@ export const log = mutation({
       severity,
       notes: notes?.trim() || undefined,
     });
+  },
+});
+
+/** Correct one observation. Who noted it, and for which behaviour, stays. */
+export const updateLog = mutation({
+  args: { logId: v.id("behaviourLogs"), severity: behaviourSeverity, at: v.number(), notes: v.optional(v.string()) },
+  handler: async (ctx, { logId, severity, at, notes }) => {
+    const entry = await ctx.db.get(logId);
+    if (!entry) throw new ConvexError("Entry not found");
+    await requireDog(ctx, entry.dogId);
+    await ctx.db.patch(logId, { severity, at: checkAt(at), notes: bounded(notes, 1000) });
   },
 });
 
