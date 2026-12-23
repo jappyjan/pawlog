@@ -2,11 +2,14 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { askSettingOf } from "../../convex/asking";
 import { useApp } from "../lib/app";
 import { ago, errorMessage } from "../lib/format";
 import { useNow } from "../lib/useNow";
+import { askLabel } from "../components/AskSetting";
 import { PageHeader } from "../components/PageHeader";
 import { useToast } from "../components/Toast";
 import { useBack } from "../lib/useBack";
@@ -30,6 +33,7 @@ export function Behaviours() {
   const data = useQuery(api.behaviours.list, { dogId: dog._id });
   const now = useNow(60_000);
   const back = useBack("/health");
+  const asks = askSettingOf(dog);
   const [sheet, setSheet] = useState<{ behaviour?: Behaviour } | null>(null);
   const [showArchived, setShowArchived] = useState(false);
 
@@ -57,13 +61,20 @@ export function Behaviours() {
 
       {data && behaviours.length === 0 && (
         <section className="card space-y-3 p-4">
-          <p className="text-sm text-muted">{t("behaviours.intro", { name: dog.name })}</p>
+          <p className="text-sm text-muted">{t("behaviours.intro")} {t(asks.every === 0 ? "ask.offIntro" : "ask.intro")}</p>
           <QuickAdd existing={[]} />
         </section>
       )}
 
       {active.length > 0 && (
         <>
+          <Link to="/reminders" className="card flex items-center gap-3 p-4 text-sm">
+            <span className="min-w-0 flex-1">
+              <span className="block hyphens-auto break-words font-semibold">{t("ask.setting")}</span>
+              <span className="text-muted">{askLabel(t, asks)}</span>
+            </span>
+            <ChevronRight className="size-4 shrink-0 text-muted" />
+          </Link>
           <p className="text-xs text-muted">{t("behaviours.hint")}</p>
           <ul className="space-y-3">
             {active.map((b) => (

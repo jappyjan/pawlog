@@ -32,8 +32,9 @@ export function AppProvider({ current, children }: { current: Current & { househ
   });
   const dog = current.dogs.find((d) => d._id === dogId) ?? current.dogs[0];
   useEffect(() => {
-    if (dog && dog._id !== dogId) setDogIdState(dog._id);
-  }, [dog, dogId]);
+    // A page may have chosen another one just before this runs (a notification about the second dog).
+    if (dog && dog._id !== dogId) setDogIdState((chosen) => (current.dogs.some((d) => d._id === chosen) ? chosen : dog._id));
+  }, [dog, dogId, current.dogs]);
 
   const value = useMemo<AppCtx>(
     () => ({

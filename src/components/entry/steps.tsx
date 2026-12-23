@@ -1,22 +1,58 @@
 /** The second step of the entry dialog for everything that is no event. */
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { NotebookPen } from "lucide-react";
+import { ChevronRight, NotebookPen, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { askSettingOf } from "../../../convex/asking";
 import { useApp } from "../../lib/app";
-import { severityLabel, SUGGESTED_BEHAVIOURS, type Behaviour, type BehaviourLog, type Severity } from "../../lib/behaviours";
+import { severityLabel, severityMeta, SUGGESTED_BEHAVIOURS, type Behaviour, type BehaviourLog, type Severity } from "../../lib/behaviours";
 import { onDay } from "../../lib/dayLog";
 import { errorMessage, startOfLocalDay, whenLabel } from "../../lib/format";
 import { resultMeta, SUGGESTED_COMMANDS, type TrainingCommand, type TrainingLog, type TrainingResult } from "../../lib/training";
+import type { Tracked } from "../../lib/useTracked";
 import { useLogger } from "../../lib/useLogger";
 import { useStillHere } from "../../lib/useStillHere";
 import { firstWhen, whenAt, whenProblem } from "../../lib/when";
 import { useToast } from "../Toast";
 import { WhenField } from "../WhenField";
+import { Badge, behaviourIcon, TINT } from "./icons";
+import { Dot, type Step } from "./Kinds";
 import { ResultButtons, SeverityButtons } from "./RateButtons";
+
+/** The watched behaviours, for noting something before the app asks. */
+export function BehaviourList({ tracked, onStep }: { tracked: Tracked; onStep: (s: Step) => void }) {
+  const { t } = useTranslation();
+  if (!tracked.loaded) return <p className="py-2 text-sm text-muted" role="status">{t("common.loading")}</p>;
+  const start = startOfLocalDay();
+  return (
+    <div className="space-y-3">
+      <ul className="divide-y divide-line">
+        {tracked.watched.map((b) => {
+          const last = tracked.ratingsOf(b._id).at(-1);
+          const today = last && last.at >= start ? last : null;
+          return (
+            <li key={b._id}>
+              <button type="button" className="flex w-full items-center gap-3 py-2.5 text-left" onClick={() => onStep({ to: "behaviour", id: b._id })}>
+                <Badge icon={behaviourIcon(b.name)} tint={TINT.behaviour} />
+                <span className="min-w-0 flex-1">
+                  <span className="block hyphens-auto break-words font-semibold leading-tight">{b.name}</span>
+                  <span className="flex items-center gap-1 text-sm text-muted">{today ? <><Dot className={severityMeta[today.severity].dot} />{severityLabel(today.severity)}</> : t("entry.openToday")}</span>
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-muted" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <button type="button" className="btn-soft w-full" onClick={() => onStep({ to: "newBehaviour" })}>
+        <Plus className="size-4" /> {t("entry.watchNew")}
+      </button>
+    </div>
+  );
+}
 
 export function BehaviourStep({ behaviour, last, past, onDone }: { behaviour: Behaviour; last?: BehaviourLog; past?: boolean; onDone: () => void }) {
   const { t } = useTranslation();
@@ -131,6 +167,7 @@ export function NewStep({ what, existing, onCreated, onLeave }: { what: "behavio
   };
   return (
     <div className="space-y-4">
+      {what === "behaviour" && askSettingOf(dog).every !== 0 && <p className="text-sm text-muted">{t("ask.intro")}</p>}
       <div className="flex flex-wrap gap-2">
         {ideas.map((n) => (
           <button key={n} type="button" className="chip py-2" disabled={busy} onClick={() => void create(n)}>{n}</button>

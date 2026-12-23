@@ -8,7 +8,7 @@ Everything runs on free tiers: the Convex free plan, plus any static host (Verce
 
 ## Features
 
-- **Today**: "time since last pee/poop/walk/meal", walk goal progress, food, reminders due today, and today's log with who logged each entry. One button adds anything: pee, poop, walk, meal, treat, medication, weight, symptom, vet visit, note, a new food, a rating of each behaviour you watch, or a try of each command. Saving an entry offers undo.
+- **Today**: "time since last pee/poop/walk/meal", walk goal progress, food, reminders due today, and today's log with who logged each entry. One button adds anything: pee, poop, walk, meal, treat, medication, weight, symptom, vet visit, note, a new food, a rating of a behaviour you watch, or a try of each command. Saving an entry offers undo. When Pawlog asks how the behaviours were, the question stands at the top until someone answers.
 - **Live walks**: tap *Start walk* and your partner sees "Walking · 12 min" on their phone. When you tap *Walk done*, you tick pee/poop and the duration is filled in for you.
 - **Food & calories** (optional): keep a shared food list (kibble, wet food, toppers, treats) with kcal per 100 g or per piece/cup/can and a usual portion. A meal can have several foods, and calories fill in from the amount. Save your regular meals (e.g. *Breakfast* = 120 g kibble + topper) on the **Food & meals** page; the *Meal* button then logs one with a single tap (or repeats the last meal if none are saved). Treats are logged separately, and appetite can be recorded (ate all / most / a little / refused). There's a daily calorie goal with a progress bar. Each food can be tagged with its ingredients, and a day can be marked *fully logged* once everything eaten is in.
 - **Stool tracking** (optional): a 1–7 fecal score (2 is ideal), color, and signs such as mucus, blood, worms or straining, on poops and on walks. Warning signs get a *Check* badge. Health shows the share of loose days and names the warning sign.
@@ -17,8 +17,8 @@ Everything runs on free tiers: the Convex free plan, plus any static host (Verce
 - **Goals**: weight direction and range, calories a day and a treat limit. Days in the long-term views follow the household's timezone, which Settings can change.
 - **Food trials**: allow only certain ingredients or avoid some, with a warning (never a block) before something that breaks the trial is logged, slips, reintroductions and a comparison with the time before.
 - **Looking back**: a timeline of everything on one time axis, before-and-after comparisons around a change (food switch, medication, vet visit, trial), patterns across ingredients, foods, medications and walks, and a one-page summary for the vet that prints or copies as text. All of it says how many days it counted and calls missing data unknown; none of it is a diagnosis.
-- **Behaviours**: keep an eye on things like paw licking, scratching or head shaking (your own, or quick-add suggestions). One tap notes how bad it is (none / mild / moderate / severe), or add a past entry with a note. Log them from Today like anything else; Health says whether each gets better or worse. The page with all of them shows the 14-day average and a day-by-day strip, and is where archived ones can be restored or deleted.
-- **Reminders**: one-off or repeating (daily, weekly, monthly, yearly, every N days). Repeats are timezone- and DST-aware. Quick templates cover flea/tick, deworming, vaccines, nails, grooming and so on. Push notifications go to every household member, there's snooze, and a repeating reminder nags again on its next occurrence if nobody ticks it off.
+- **Behaviours**: keep an eye on things like paw licking, scratching or head shaking (your own, or quick-add suggestions). You don't have to remember to rate them: in the evening of every 2nd day Pawlog asks about up to three, longest unrated first, with a push notification and a question on Today. One tap answers it (none / mild / moderate / severe, or "don't know"), the first answer counts for the household, and yesterday's question can still be answered today. You can also note something in between from Today, or add a past entry with a note. Health says whether each gets better or worse. The page with all of them shows the 14-day average and a day-by-day strip, and is where archived ones can be restored or deleted.
+- **Reminders**: one-off or repeating (daily, weekly, monthly, yearly, every N days). Repeats are timezone- and DST-aware. Quick templates cover flea/tick, deworming, vaccines, nails, grooming and so on. Push notifications go to every household member, there's snooze, and a repeating reminder nags again on its next occurrence if nobody ticks it off. How often and when Pawlog asks about a dog's behaviours (every day, every 2nd or 3rd day, or never) is set here for the household; each person can turn off these notifications for themselves in Settings.
 - **Medications**: each scheduled medication creates reminders. Ticking a med reminder, or tapping *Give*, logs the dose and moves the reminder to the next one.
 - **Papers**: documents by category (vaccination pass, pedigree, insurance, receipts) with expiry warnings. A document can hold many files (e.g. all insurance PDFs), and they open in a full-screen in-app viewer: PDFs (pdf.js, also offline), photos with zoom, text, video/audio and Word (.docx), with swipe between files, share and download. Microchip, registration and insurance numbers can be copied with one tap.
 - **Sharing**: each person has their own account. One person creates the household, the other joins with an 8-character invite code. There's an optional "notify me when my partner walks/feeds/medicates" so nobody feeds the dog twice.
@@ -47,7 +47,7 @@ npx convex env set VAPID_SUBJECT     mailto:you@example.com
 
 To try the long-term views with made-up data, `node scripts/seed-synthetic.mjs` adds three fictional dogs (a year of history, a sparse log, a new dog) to a **local** deployment and prints the sign-in. It refuses any other address.
 
-`npm run test:smoke` runs an end-to-end check against the running deployment. It covers two users, invite-code join, walks, meds, reminder roll-over, goals, food tags, trials, food changes, the monthly reads behind the long-term views, dog deletion, and that another household can neither read nor change any of it.
+`npm run test:smoke` runs an end-to-end check against the running deployment. It covers two users, invite-code join, walks, meds, reminder roll-over, goals, questions about behaviours, food tags, trials, food changes, the monthly reads behind the long-term views, dog deletion, and that another household can neither read nor change any of it.
 
 ## Deploying
 
@@ -113,12 +113,14 @@ Each phone has to enable notifications once.
 ```
 convex/            backend: schema, queries/mutations, scheduler, push (Node action)
   schema.ts        users, households, memberships, dogs, events, foods, medications, reminders, documents,
-                   behaviours, day marks, food trials, food changes, pushSubscriptions
+                   behaviours, behaviour questions, day marks, food trials, food changes, pushSubscriptions
   analysis.ts      bounded reads for the long-term views (one UTC month per query)
   limits.ts, ingredients.ts   limits and the ingredient list, shared with the client
   auth.ts          Convex Auth (username/password components)
   reminders.ts     reminder CRUD + scheduled `fire` → push
   schedule.ts      tz/DST-safe next-occurrence math
+  questions.ts     asks about behaviours (crons.ts runs it every 15 minutes) and takes "don't know"
+  asking.ts        when a question is due, about what, and until when it is open; shared with the client
   push.ts          web-push sender ("use node")
 src/
   pages/           Today, History, Health, HealthTopic, Trial, Timeline, Compare, Patterns, VetSummary, Food,

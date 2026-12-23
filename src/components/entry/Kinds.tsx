@@ -1,24 +1,19 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { severityLabel, severityMeta } from "../../lib/behaviours";
 import { EventIcon, type EventType } from "../../lib/events";
-import { startOfLocalDay } from "../../lib/format";
 import { resultLabel, resultMeta } from "../../lib/training";
 import type { Tracked } from "../../lib/useTracked";
 import { kindLabel, type EntryKind } from "../EventSheet";
-import { AddIcon, Badge, behaviourIcon, FoodChangeIcon, Heading, TINT, TrainingIcon } from "./icons";
+import { AddIcon, Badge, BehaviourIcon, FoodChangeIcon, Heading, TINT, TrainingIcon } from "./icons";
 
-export type Step = { to: "event"; kind: EntryKind } | { to: "behaviour"; id: string } | { to: "command"; id: string } | { to: "newBehaviour" } | { to: "newCommand" } | { to: "foodChange" };
+export type Step = { to: "event"; kind: EntryKind } | { to: "behaviours" } | { to: "behaviour"; id: string } | { to: "command"; id: string } | { to: "newBehaviour" } | { to: "newCommand" } | { to: "foodChange" };
 
 const DAILY: EntryKind[] = ["pee", "poop", "walk", "meal", "treat", "medication"];
 const RARE: EventType[] = ["weight", "symptom", "vet", "note"];
 
-/** Everything that can be logged. Every behaviour and command is a tile of its own. */
+/** Everything that can be logged. Every command is a tile of its own; behaviours are asked about, so they are one small entry. */
 export function Kinds({ tracked, onStep }: { tracked: Tracked; onStep: (s: Step) => void }) {
   const { t } = useTranslation();
-  const start = startOfLocalDay();
-  // Not yet known is not the same as none.
-  const loading = <p className="col-span-3 py-2 text-sm text-muted" role="status">{t("common.loading")}</p>;
   return (
     <div className="space-y-3.5">
       <div className="grid grid-cols-3 gap-2">
@@ -28,30 +23,10 @@ export function Kinds({ tracked, onStep }: { tracked: Tracked; onStep: (s: Step)
       </div>
 
       <section className="space-y-2">
-        <Heading>{t("entry.behaviour")}</Heading>
-        <div className="grid grid-cols-3 gap-2">
-          {!tracked.loaded && loading}
-          {tracked.watched.map((b) => {
-            const last = tracked.ratingsOf(b._id).at(-1);
-            const today = last && last.at >= start ? last : null;
-            return (
-              <Tile
-                key={b._id}
-                icon={<Badge large icon={behaviourIcon(b.name)} tint={TINT.behaviour} />}
-                label={b.name}
-                sub={today ? <><Dot className={severityMeta[today.severity].dot} />{severityLabel(today.severity)}</> : t("entry.openToday")}
-                onClick={() => onStep({ to: "behaviour", id: b._id })}
-              />
-            );
-          })}
-          {tracked.loaded && <Tile icon={<Badge large icon={AddIcon} tint={TINT.add} />} label={t("entry.watchFor")} sub={t("entry.isNew")} onClick={() => onStep({ to: "newBehaviour" })} />}
-        </div>
-      </section>
-
-      <section className="space-y-2">
         <Heading>{t("training.title")}</Heading>
         <div className="grid grid-cols-3 gap-2">
-          {!tracked.loaded && loading}
+          {/* Not yet known is not the same as none. */}
+          {!tracked.loaded && <p className="col-span-3 py-2 text-sm text-muted" role="status">{t("common.loading")}</p>}
           {tracked.trained.map((c) => {
             const last = tracked.triesOf(c._id).slice(-5);
             return (
@@ -70,7 +45,8 @@ export function Kinds({ tracked, onStep }: { tracked: Tracked; onStep: (s: Step)
 
       <section className="space-y-2">
         <Heading>{t("entry.rare")}</Heading>
-        <div className="grid grid-cols-5 gap-1">
+        <div className="grid grid-cols-3 gap-x-1 gap-y-2">
+          <Small icon={<Badge icon={BehaviourIcon} tint={TINT.behaviour} />} label={t("entry.behaviour")} onClick={() => onStep({ to: "behaviours" })} />
           {RARE.map((k) => (
             <Small key={k} icon={<EventIcon type={k} />} label={kindLabel(k, t)} onClick={() => onStep({ to: "event", kind: k })} />
           ))}
@@ -81,7 +57,7 @@ export function Kinds({ tracked, onStep }: { tracked: Tracked; onStep: (s: Step)
   );
 }
 
-const Dot = ({ className }: { className: string }) => <span className={`inline-block size-2 shrink-0 rounded-full ${className}`} aria-hidden />;
+export const Dot = ({ className }: { className: string }) => <span className={`inline-block size-2 shrink-0 rounded-full ${className}`} aria-hidden />;
 
 function Tile({ icon, label, sub, onClick }: { icon: ReactNode; label: string; sub?: ReactNode; onClick: () => void }) {
   return (

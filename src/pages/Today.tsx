@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link, useSearchParams } from "react-router";
 import { Check, ChevronRight, Footprints, Plus, X } from "lucide-react";
@@ -11,6 +11,7 @@ import { useNow } from "../lib/useNow";
 import { nextLocalDay, onDay } from "../lib/dayLog";
 import { fmt, since, startOfLocalDay, time } from "../lib/format";
 import { useTracked } from "../lib/useTracked";
+import { BehaviourQuestion } from "../components/BehaviourQuestion";
 import { MarkDay } from "../components/MarkDay";
 import { EntrySheet } from "../components/entry/EntrySheet";
 import { EditLogSheets } from "../components/log/EditLogSheets";
@@ -21,7 +22,7 @@ import { EVENT_META, type EventType } from "../lib/events";
 import { kcalOf } from "../lib/nutrition";
 
 export function Today() {
-  const { dog, memberName } = useApp();
+  const { dog, dogs, setDogId, memberName } = useApp();
   const { t } = useTranslation();
   const now = useNow(15_000);
   const toast = useToast();
@@ -48,18 +49,27 @@ export function Today() {
   const [sheet, setSheet] = useState<{ type?: EventType; event?: Doc<"events"> } | null>(null);
   const [edit, setEdit] = useState<LogEntry | null>(null);
   const [finishOpen, setFinishOpen] = useState(false);
+  const [cameToAnswer, setCameToAnswer] = useState(false);
+  const questionShown = useCallback(() => setCameToAnswer(false), []);
 
-  // PWA shortcut /?quick=walk starts a walk; /?log=<type> (e.g. from a routine push) opens its form; /?add=1 the choice of everything.
+  // PWA shortcut /?quick=walk starts a walk; /?log=<type> (e.g. from a routine push) opens its form; /?add=1 the choice of everything;
+  // /?ask=<dogId>, from the push asking about behaviours, that dog's question.
   useEffect(() => {
     const quick = params.get("quick");
     const logType = params.get("log");
     const add = params.get("add") === "1";
-    if (!quick && !logType && !add) return;
+    const ask = params.get("ask");
+    if (!quick && !logType && !add && !ask) return;
+    const asked = dogs.find((d) => d._id === ask);
+    if (asked) {
+      setDogId(asked._id);
+      setCameToAnswer(true);
+    }
     if (add) setSheet({});
     if (quick === "walk" && !dog.walkStartedAt) void startWalk({ dogId: dog._id });
     if (logType && Object.hasOwn(EVENT_META, logType)) setSheet({ type: logType as EventType });
     setParams({}, { replace: true });
-  }, [params, dog, startWalk, setParams]);
+  }, [params, dog, dogs, setDogId, startWalk, setParams]);
 
   const walksToday = today?.filter((e) => e.type === "walk") ?? [];
   const walkMinutes = walksToday.reduce((s, e) => s + (e.durationMin ?? 0), 0);
@@ -73,6 +83,8 @@ export function Today() {
 
   return (
     <div className="space-y-5">
+      <BehaviourQuestion key={dog._id} cameFor={cameToAnswer} onShown={questionShown} />
+
       {dog.walkStartedAt ? (
         <section className="card flex flex-wrap items-center gap-3 border-emerald-500/40 bg-emerald-500/10 p-4" aria-label={t("today.walkInProgress")}>
           <span className="grid size-12 animate-pulse place-items-center rounded-full bg-emerald-500 text-white">

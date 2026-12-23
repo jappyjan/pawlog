@@ -53,6 +53,7 @@ export function SettingsPage() {
   const removeMember = useMutation(api.households.removeMember);
   const leave = useMutation(api.households.leave);
   const setActivity = useMutation(api.notify.setActivityNotifications);
+  const setQuestions = useMutation(api.notify.setQuestionNotifications);
   const changePassword = useMutation(api.auth.changePassword);
   const toast = useToast();
   const { t } = useTranslation();
@@ -172,6 +173,13 @@ export function SettingsPage() {
             <span className="text-muted">{t("settings.activitySub")}</span>
           </span>
           <input type="checkbox" className="size-6 accent-brand" checked={!!me.notifyActivity} onChange={(e) => void setActivity({ enabled: e.target.checked })} />
+        </label>
+        <label className="card flex items-center gap-3 p-4">
+          <span className="min-w-0 flex-1 text-sm">
+            <span className="block hyphens-auto break-words font-semibold">{t("settings.questions")}</span>
+            <span className="text-muted">{t("settings.questionsSub")}</span>
+          </span>
+          <input type="checkbox" className="size-6 accent-brand" checked={me.notifyQuestions !== false} onChange={(e) => void setQuestions({ enabled: e.target.checked })} />
         </label>
       </section>
 
