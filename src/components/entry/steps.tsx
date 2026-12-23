@@ -143,7 +143,7 @@ export function TrainingStep({ command, tries, past, onDone }: { command: Traini
 }
 
 /** Name it or tap a suggestion; it can be logged right after. */
-export function NewStep({ what, existing, onCreated, onLeave }: { what: "behaviour" | "command"; existing: { name: string; archived: boolean }[]; onCreated: (id: string) => void; onLeave: () => void }) {
+export function NewStep({ what, existing, onCreated, onLeave }: { what: "behaviour" | "command"; existing: { _id: string; name: string; archived: boolean }[]; onCreated: (id: string) => void; onLeave: () => void }) {
   const { t } = useTranslation();
   const { dog } = useApp();
   const toast = useToast();
@@ -156,6 +156,8 @@ export function NewStep({ what, existing, onCreated, onLeave }: { what: "behavio
   const archived = existing.filter((x) => x.archived).length;
   const ideas = (what === "behaviour" ? SUGGESTED_BEHAVIOURS.map((k) => t(`behaviours.suggest.${k}`)) : SUGGESTED_COMMANDS.map((k) => t(`training.suggest.${k}`))).filter((n) => !have.has(n.toLowerCase()));
   const create = async (n: string) => {
+    const same = existing.find((x) => !x.archived && x.name.trim().toLowerCase() === n.toLowerCase());
+    if (same) return onCreated(same._id);
     setBusy(true);
     try {
       const id = await (what === "behaviour" ? createBehaviour : createCommand)({ dogId: dog._id, name: n });
