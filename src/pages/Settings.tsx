@@ -119,7 +119,7 @@ export function SettingsPage() {
         <div className="rounded-xl bg-bg p-4 text-center">
           <p className="text-sm text-muted">{t("settings.inviteHint")}</p>
           <p className="my-2 font-mono text-3xl font-extrabold tracking-[0.25em]">{household.inviteCode}</p>
-          <div className="flex justify-center gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
             <button type="button" className="chip" onClick={() => void navigator.clipboard.writeText(household.inviteCode).then(() => toast({ text: t("common.copied") }))}>
               <Copy className="size-4" /> {t("common.copy")}
             </button>

@@ -127,7 +127,7 @@ function BehaviourCard({ behaviour, logs, now, onOpen }: { behaviour: Behaviour;
     <li className="card p-4">
       <button type="button" className="flex w-full items-start gap-3 text-left" onClick={onOpen} aria-label={t("behaviours.open", { name: behaviour.name })}>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-lg font-bold">{behaviour.name}</span>
+          <span className="line-clamp-2 hyphens-auto break-words text-lg font-bold">{behaviour.name}</span>
           {behaviour.notes && <span className="block truncate text-sm text-muted">{behaviour.notes}</span>}
           <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
             {s.current !== null && (
@@ -153,7 +153,7 @@ function BehaviourCard({ behaviour, logs, now, onOpen }: { behaviour: Behaviour;
           <button
             key={sev}
             type="button"
-            className={`flex min-w-0 flex-col items-center rounded-xl px-1 py-2 text-xs font-semibold transition active:scale-95 ${severityMeta[sev].btn}`}
+            className={`flex min-w-0 flex-col items-center rounded-xl px-0.5 py-2 text-[11px] font-semibold min-[360px]:px-1 min-[360px]:text-xs transition active:scale-95 ${severityMeta[sev].btn}`}
             aria-label={t("behaviours.logAs", { name: behaviour.name, severity: severityLabel(sev) })}
             onClick={async () => {
               try {
@@ -168,7 +168,7 @@ function BehaviourCard({ behaviour, logs, now, onOpen }: { behaviour: Behaviour;
             }}
           >
             <span className="text-lg" aria-hidden>{severityMeta[sev].emoji}</span>
-            <span className="max-w-full truncate">{severityLabel(sev)}</span>
+            <span className="max-w-full hyphens-auto break-words leading-tight">{severityLabel(sev)}</span>
           </button>
         ))}
       </div>

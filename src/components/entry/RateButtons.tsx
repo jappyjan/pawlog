@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { SEVERITIES, severityLabel, severityMeta, type Severity } from "../../lib/behaviours";
 import { RESULTS, resultLabel, resultMeta, type TrainingResult } from "../../lib/training";
 
-const look = (big?: boolean) => `flex min-w-0 flex-col items-center gap-0.5 rounded-xl px-0.5 font-semibold min-[360px]:px-1 transition active:scale-95 ${big ? "py-4 text-xs min-[360px]:text-sm" : "py-1.5 text-xs"}`;
+const look = (big?: boolean) => `flex min-w-0 flex-col items-center gap-0.5 rounded-xl px-0.5 font-semibold min-[360px]:px-1 transition active:scale-95 ${big ? "py-4 text-xs min-[360px]:text-sm" : "py-1.5 text-[11px] min-[360px]:text-xs"}`;
 const Emoji = ({ big, children }: { big?: boolean; children: string }) => <span className={big ? "text-3xl" : "text-xl leading-6"} aria-hidden>{children}</span>;
 
 /** The four levels of a behaviour; `big` ones can be hit without looking. */
