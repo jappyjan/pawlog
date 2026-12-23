@@ -7,7 +7,9 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { useApp } from "../lib/app";
 import { ago, errorMessage } from "../lib/format";
 import { useNow } from "../lib/useNow";
+import { PageHeader } from "../components/PageHeader";
 import { useToast } from "../components/Toast";
+import { useBack } from "../lib/useBack";
 import { BehaviourSheet, DayStrip, QuickAdd, TrendBadge } from "../components/BehaviourSheet";
 import {
   SEVERITIES,
@@ -27,6 +29,7 @@ export function Behaviours() {
   const { t } = useTranslation();
   const data = useQuery(api.behaviours.list, { dogId: dog._id });
   const now = useNow(60_000);
+  const back = useBack("/health");
   const [sheet, setSheet] = useState<{ behaviour?: Behaviour } | null>(null);
   const [showArchived, setShowArchived] = useState(false);
 
@@ -42,12 +45,15 @@ export function Behaviours() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-2xl font-extrabold">{t("behaviours.title")}</h1>
-        <button type="button" className="btn-soft shrink-0 px-3 py-2 text-sm" onClick={() => setSheet({})}>
-          <Plus className="size-4" /> {t("behaviours.new")}
-        </button>
-      </div>
+      <PageHeader
+        title={t("behaviours.title")}
+        back={back}
+        action={
+          <button type="button" className="btn-soft shrink-0 px-3 py-2 text-sm" onClick={() => setSheet({})}>
+            <Plus className="size-4" /> {t("behaviours.new")}
+          </button>
+        }
+      />
 
       {data && behaviours.length === 0 && (
         <section className="card space-y-3 p-4">

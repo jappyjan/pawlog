@@ -21,7 +21,7 @@ export function PatternsPage() {
   const data = useDogData({ days: DAYS });
   return (
     <div className="space-y-4">
-      <PageHeader title={t("patterns.title")} back="/health" />
+      <PageHeader title={t("patterns.title")} back="/health/reaction" />
       <p className="text-sm text-muted">{t("patterns.intro")}</p>
       {data ? <Results data={data} /> : <p className="card p-4 text-sm text-muted" role="status">{t("common.loading")}</p>}
     </div>

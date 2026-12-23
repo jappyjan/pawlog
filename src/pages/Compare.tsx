@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useApp } from "../lib/app";
 import { useDogData, type DogData } from "../lib/useDogData";
 import { PageHeader } from "../components/PageHeader";
+import { useBack } from "../lib/useBack";
 import { addDays } from "../lib/analysis/dates";
 import { overlapping, windowsAround, type ChangeEvent } from "../lib/analysis/beforeAfter";
 import { compareBehaviour, compareCalories, compareStool, compareWalking, compareWeight, type Comparison, type Span, type StoolComparison } from "../lib/analysis/compare";
@@ -23,7 +24,7 @@ export function ComparePage() {
   const data = useDogData(older ? { all: true } : { days: LISTED_DAYS + Math.max(...BEFORE_AFTER_DAYS) });
   return (
     <div className="space-y-4">
-      <PageHeader title={t("compare.title")} back="/health" />
+      <PageHeader title={t("compare.title")} back={useBack("/health")} />
       <p className="text-sm text-muted">{t("compare.intro")}</p>
       {data ? <Compare data={data} older={older} onOlder={() => setOlder(true)} id={id} setId={setId} size={size} setSize={setSize} /> : <p className="card p-4 text-sm text-muted" role="status">{t("common.loading")}</p>}
     </div>

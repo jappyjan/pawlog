@@ -1,7 +1,7 @@
 import { addDays, dayRange, type Day } from "./dates";
 import { compareBehaviour, compareStool, type Comparison, type Span, type StoolComparison } from "./compare";
 import type { Days } from "./days";
-import { itemKcal, nameKey, resolveItem, type FoodIndex } from "./foods";
+import { nameKey, resolveItem, type FoodIndex } from "./foods";
 import { metricValue, stat } from "./metrics";
 import { BEHAVIOUR_HIGH, LOOSE_SHARE_HIGH, MIN_DAYS_AVERAGE, SUMMARY_DAYS } from "./thresholds";
 import { baselineSpan, type Trial } from "./trial";
@@ -93,21 +93,4 @@ export function usedUnknown(entries: Entry[], foods: FoodIndex): UsedUnknown {
   }
   const byUses = <T extends { uses: number }>(m: Map<string, T>) => [...m.values()].sort((a, b) => b.uses - a.uses);
   return { untagged: byUses(untagged), unlisted: byUses(unlisted) };
-}
-
-/** What keeps days out of the feeding figures: names of what was eaten without known calories, most used first. */
-export function withoutCalories(entries: Entry[], foods: FoodIndex): string[] {
-  const uses = new Map<string, { name: string; n: number }>();
-  for (const e of entries) {
-    if (e.type !== "meal") continue;
-    for (const item of e.items ?? []) {
-      const food = resolveItem(item, foods);
-      if (food?.kind === "supplement" || itemKcal(item, food) !== undefined) continue;
-      const name = food?.name ?? item.name.trim();
-      const u = uses.get(nameKey(name)) ?? { name, n: 0 };
-      u.n++;
-      uses.set(nameKey(name), u);
-    }
-  }
-  return [...uses.values()].sort((a, b) => b.n - a.n).map((u) => u.name);
 }
