@@ -9,8 +9,12 @@ import { severityLabel, type Severity } from "../lib/behaviours";
 import { errorMessage } from "../lib/format";
 import { useLogger } from "../lib/useLogger";
 import { useNow } from "../lib/useNow";
+import { useTooSoon } from "../lib/useTooSoon";
 import { SeverityButtons } from "./entry/RateButtons";
 import { useToast } from "./Toast";
+
+/** Long enough to notice that the card pushed down what one was about to tap. */
+const NOTICE_MS = 500;
 
 /**
  * The app's question about the behaviours, until everything in it is handled. Someone who
@@ -26,19 +30,21 @@ export function BehaviourQuestion({ cameFor, onShown }: { cameFor: boolean; onSh
   const rows = (day && question?.behaviours) || [];
   const open = rows.some((b) => b.severity === null && !b.unsure);
 
+  const tooSoon = useTooSoon(open && question?._id, NOTICE_MS);
+
   const card = useRef<HTMLElement>(null);
   const loaded = question !== undefined;
-  const answered = rows.length > 0;
+  const over = rows.some((b) => b.severity !== null) ? "ask.alreadyAnswered" : rows.length ? "ask.allSkipped" : "ask.over";
   useEffect(() => {
     if (!cameFor || !loaded) return;
     if (open) card.current?.scrollIntoView({ block: "center" });
-    else toast({ text: t(answered ? "ask.alreadyAnswered" : "ask.over") });
+    else toast({ text: t(over) });
     onShown();
-  }, [cameFor, loaded, open, answered, onShown, toast, t]);
+  }, [cameFor, loaded, open, over, onShown, toast, t]);
 
   if (!question || !day || !open) return null;
   return (
-    <section ref={card} className="card space-y-4 border-brand/40 p-4" aria-labelledby="ask-title">
+    <section ref={card} className="card space-y-4 border-brand/40 p-4" aria-labelledby="ask-title" onClickCapture={(e) => tooSoon() && e.stopPropagation()}>
       <h2 id="ask-title" className="font-bold">{t(`ask.${day}`)}</h2>
       {/* Handled rows stay where they are, so that nothing moves under the finger. */}
       {rows.map((b) => (
@@ -56,13 +62,16 @@ function Row({ questionId, behaviour, at }: { questionId: Id<"behaviourQuestions
   const logger = useLogger();
   const setUnsure = useMutation(api.questions.setUnsure);
   const [busy, setBusy] = useState(false);
+  /** The tapped level while it is being saved. */
+  const [saving, setSaving] = useState<Severity | null>(null);
   const { _id: behaviourId, name, severity, unsure } = behaviour;
   const handled = severity !== null || unsure;
+  const locked = busy || saving !== null;
 
   const rate = async (s: Severity) => {
-    setBusy(true);
+    setSaving(s);
     await logger.behaviour(behaviour, s, at());
-    setBusy(false);
+    setSaving(null);
   };
   const say = async (dontKnow: boolean) => {
     setBusy(true);
@@ -76,18 +85,18 @@ function Row({ questionId, behaviour, at }: { questionId: Id<"behaviourQuestions
   };
   return (
     <div className="space-y-1.5">
-      <div className="flex min-h-9 items-center justify-between gap-2">
-        <h3 className="min-w-0 hyphens-auto break-words font-semibold">{name}</h3>
+      <div className="flex min-h-9 flex-wrap items-center gap-x-2">
+        <h3 className="min-w-0 flex-[1_1_8rem] hyphens-auto break-words font-semibold">{name}</h3>
         {handled ? (
-          <span className="shrink-0 text-sm text-muted"><span aria-hidden>✓ </span>{severity !== null ? severityLabel(severity) : t("ask.dontKnow")}</span>
+          <span className="ml-auto shrink-0 text-sm text-muted"><span aria-hidden>✓ </span>{severity !== null ? severityLabel(severity) : t("ask.dontKnow")}</span>
         ) : (
-          <button type="button" className="btn-ghost -mr-2 shrink-0 px-2 py-1.5 text-sm font-medium text-muted" disabled={busy} aria-label={t("ask.dontKnowAbout", { name })} onClick={() => void say(true)}>
+          <button type="button" className="btn-ghost -mr-2 ml-auto shrink-0 px-2 py-1.5 text-sm font-medium text-muted" disabled={locked} aria-label={t("ask.dontKnowAbout", { name })} onClick={() => void say(true)}>
             {t("ask.dontKnow")}
           </button>
         )}
       </div>
       <div className={handled && severity === null ? "opacity-45" : ""}>
-        <SeverityButtons name={name} value={severity} disabled={busy || handled} onPick={(s) => void rate(s)} />
+        <SeverityButtons name={name} value={severity ?? saving} disabled={locked || handled} onPick={(s) => void rate(s)} />
       </div>
     </div>
   );

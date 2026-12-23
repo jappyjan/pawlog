@@ -1,7 +1,10 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, X } from "lucide-react";
 import i18n from "../i18n";
+import { useTooSoon } from "../lib/useTooSoon";
+
+const DOUBLE_TAP_MS = 300;
 
 /** Native modal <dialog>: bottom sheet on phones, card on desktop. */
 export function Sheet({
@@ -9,6 +12,7 @@ export function Sheet({
   onClose,
   title,
   onBack,
+  step,
   children,
 }: {
   open: boolean;
@@ -16,10 +20,15 @@ export function Sheet({
   title: ReactNode;
   /** Shows a back arrow before the title (multi-step sheets). */
   onBack?: () => void;
+  /** What a multi-step sheet shows. A tap right after it changed is ignored. */
+  step?: unknown;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const opened = useTooSoon(open, DOUBLE_TAP_MS);
+  const stepped = useTooSoon(step, DOUBLE_TAP_MS);
+  const tooSoon = useCallback(() => opened() || stepped(), [opened, stepped]);
 
   useEffect(() => {
     const d = ref.current;
@@ -39,7 +48,7 @@ export function Sheet({
     let pressedOutside = false;
     const down = (e: PointerEvent) => (pressedOutside = outside(e));
     const up = (e: PointerEvent) => {
-      if (pressedOutside && outside(e)) d.close();
+      if (pressedOutside && outside(e) && !tooSoon()) d.close();
     };
     d.addEventListener("pointerdown", down);
     d.addEventListener("pointerup", up);
@@ -47,7 +56,7 @@ export function Sheet({
       d.removeEventListener("pointerdown", down);
       d.removeEventListener("pointerup", up);
     };
-  }, []);
+  }, [tooSoon]);
 
   // Portal to <body>: a sheet opened from inside another sheet's <form> must not end up
   // with a nested <form> in the DOM (the browser would do a native submit and reload).
@@ -56,7 +65,13 @@ export function Sheet({
       ref={ref}
       className="sheet"
       aria-labelledby={titleId}
-      // `close` from a nested sheet would otherwise reach this one through React's tree.
+      // Events from a nested sheet would otherwise count for this one, through React's tree.
+      onCancel={(e) => e.target === e.currentTarget && tooSoon() && e.preventDefault()}
+      onClickCapture={(e) => {
+        if (!tooSoon()) return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
       onClose={(e) => e.target === e.currentTarget && onClose()}
       {...({ closedby: "any" } as object)}
     >

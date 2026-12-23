@@ -61,7 +61,7 @@ function AnySheet({ tracked, open, onClose, past }: { tracked: Tracked; open: bo
     }
   };
   return (
-    <Sheet open={open} onClose={onClose} title={title()} onBack={step ? back : undefined}>
+    <Sheet open={open} onClose={onClose} title={title()} onBack={step ? back : undefined} step={step}>
       {step ? <StepForm step={step} tracked={tracked} past={past} onStep={setStep} onDone={onClose} /> : <Kinds tracked={tracked} onStep={setStep} />}
     </Sheet>
   );
