@@ -67,6 +67,27 @@ export const UNINTENDED_LOSS = 0.05;
 /** Weigh-ins further apart than this are not joined by a line. */
 export const WEIGHT_GAP_DAYS = 42;
 
+/** Breaths a minute above this, asleep or at rest, are too many. One count can be higher in a healthy dog, so it asks for another. */
+export const BREATHING_HIGH = 30;
+/** Usual heartbeats a minute at rest by size. Tables differ, so these are their wider ends. */
+export const PULSE_USUAL = { puppy: [120, 160], small: [90, 120], medium: [70, 110], large: [60, 100], unknown: [60, 120] } as const;
+/** Lighter than the first is a small dog, heavier than the second a large one. */
+export const SIZE_KG = [10, 25] as const;
+/** Slower than this is too slow at any size. Below the tables' 60, which many healthy dogs undercut in their sleep. */
+export const PULSE_LOW = 50;
+export const PUPPY_DAYS = 365;
+/** Change of a rate, as a share, that counts. A count of 30 seconds is itself only right to about a tenth. */
+export const RATE_CHANGE = 0.25;
+/** Days with a count needed per side of a comparison. */
+export const MIN_RATE_DAYS_SIDE = 3;
+/** Body condition scores from here up are heavy, and up to there thin. */
+export const BODY_HEAVY = 7;
+export const BODY_THIN = 3;
+/** The body changes slowly, so its score stays valid for longer than the other signs. */
+export const BODY_DAYS = 84;
+/** Days, today included, on which a sign that stood out still calls for what to do about it; later it has to be checked again first. */
+export const ACT_DAYS = 2;
+
 /** Intake within ±this of the calorie goal counts as on goal. */
 export const ON_GOAL = 0.05;
 /** Usable marked days in the last 28 from which only marked days are used. */

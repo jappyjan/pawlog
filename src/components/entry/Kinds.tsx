@@ -10,7 +10,7 @@ import { AddIcon, Badge, behaviourIcon, FoodChangeIcon, Heading, TINT, TrainingI
 export type Step = { to: "event"; kind: EntryKind } | { to: "behaviour"; id: string } | { to: "commands" } | { to: "command"; id: string } | { to: "newBehaviour" } | { to: "newCommand" } | { to: "foodChange" };
 
 const DAILY: EntryKind[] = ["pee", "poop", "walk", "meal", "treat", "medication"];
-const RARE: EventType[] = ["weight", "symptom", "vet", "note"];
+const RARE: EventType[] = ["vitals", "weight", "symptom", "vet", "note"];
 
 /** Everything that can be logged. Behaviours are logged far more often than training, so each is a tile of its own and the commands share one small entry. */
 export function Kinds({ tracked, onStep }: { tracked: Tracked; onStep: (s: Step) => void }) {

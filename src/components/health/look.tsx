@@ -1,4 +1,4 @@
-import { Footprints, Scale, Utensils } from "lucide-react";
+import { ClipboardCheck, Footprints, HeartPulse, Scale, Utensils, Wind } from "lucide-react";
 import type { TopicFacts } from "../../lib/analysis/topics";
 import { behaviourIcon, TINT, TrainingIcon, type Icon } from "../entry/icons";
 
@@ -16,6 +16,9 @@ const LOOK: Record<Exclude<TopicFacts["kind"], "behaviour">, { icon: Icon; tint:
   food: { icon: Utensils, tint: "bg-orange-500/15 text-orange-700 dark:text-orange-300" },
   walking: { icon: Footprints, tint: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
   training: { icon: TrainingIcon, tint: TINT.training },
+  breathing: { icon: Wind, tint: "bg-cyan-500/15 text-cyan-700 dark:text-cyan-300" },
+  pulse: { icon: HeartPulse, tint: "bg-pink-500/15 text-pink-700 dark:text-pink-300" },
+  signs: { icon: ClipboardCheck, tint: "bg-lime-500/15 text-lime-700 dark:text-lime-300" },
 };
 
 export function TopicIcon({ topic }: { topic: TopicFacts }) {

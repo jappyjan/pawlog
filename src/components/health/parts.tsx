@@ -3,11 +3,13 @@ import { ArrowRight, Plus } from "lucide-react";
 import { useQuery } from "convex/react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../../convex/_generated/api";
+import type { Doc } from "../../../convex/_generated/dataModel";
 import type { ChangeEvent } from "../../lib/analysis/beforeAfter";
 import { dayOf } from "../../lib/analysis/dates";
 import type { Connection } from "../../lib/analysis/links";
 import { aroundChange, type TopicFacts, type TopicKind } from "../../lib/analysis/topics";
 import { useApp } from "../../lib/app";
+import { RATES, SIGNS } from "../../lib/analysis/vitals";
 import { severityLabel, severityMeta } from "../../lib/behaviours";
 import { compareLink } from "../../lib/compareLink";
 import { describe, eventLabel, type EventType } from "../../lib/events";
@@ -20,12 +22,13 @@ import { useHouseholdDay } from "../../lib/useDogData";
 import { useLogger } from "../../lib/useLogger";
 import type { Topics } from "../../lib/useTopics";
 import type { Tracked } from "../../lib/useTracked";
+import { vitalsText } from "../../lib/vitals";
 import { ResultButtons, SeverityButtons } from "../entry/RateButtons";
 import { More } from "./cards";
 import { Versus } from "./charts";
 
 /** What is logged for a topic that has events. */
-const EVENTS: Partial<Record<TopicKind, EventType>> = { stool: "poop", weight: "weight", food: "meal", walking: "walk" };
+const EVENTS: Partial<Record<TopicKind, EventType>> = { stool: "poop", weight: "weight", food: "meal", walking: "walk", breathing: "vitals", pulse: "vitals", signs: "vitals" };
 
 /** The next entry can be made right where its result shows. */
 export function LogNow({ topic, tracked, onLog }: { topic: TopicFacts; tracked: Tracked; onLog: (t: EventType) => void }) {
@@ -114,7 +117,10 @@ export function Recent({ topic, tracked }: { topic: TopicFacts; tracked: Tracked
   const event = EVENTS[topic.kind];
   // Poops are also logged with a walk, so the last walks are looked through as well.
   const poop = event === "poop";
-  const page = useQuery(api.events.list, event ? { dogId: dog._id, type: poop ? undefined : event, paginationOpts: { numItems: poop ? 60 : 5, cursor: null } } : "skip");
+  // A health check may leave out what this topic is about, and hold a lot that it is not about.
+  const parts = topic.kind === "signs" ? SIGNS : RATES.filter((r) => r === topic.kind);
+  const partOf = (e: Doc<"events">) => vitalsText(Object.fromEntries(parts.flatMap((p) => (e.vitals?.[p] === undefined ? [] : [[p, e.vitals[p]]]))));
+  const page = useQuery(api.events.list, event ? { dogId: dog._id, type: poop ? undefined : event, paginationOpts: { numItems: poop ? 60 : event === "vitals" ? 20 : 5, cursor: null } } : "skip");
   let rows: { id: string; at: number; text: string }[];
   let only: string;
   switch (topic.kind) {
@@ -128,7 +134,7 @@ export function Recent({ topic, tracked }: { topic: TopicFacts; tracked: Tracked
       break;
     default:
       only = poop ? "" : `?only=${event}`;
-      rows = (page?.page ?? []).filter((e) => !poop || e.type === "poop" || e.poop).toReversed().map((e) => ({ id: e._id, at: e.at, text: describe(e) || eventLabel(e) }));
+      rows = (page?.page ?? []).filter((e) => (event === "vitals" ? partOf(e) : !poop || e.type === "poop" || e.poop)).toReversed().map((e) => ({ id: e._id, at: e.at, text: (event === "vitals" ? partOf(e) : describe(e)) || eventLabel(e) }));
   }
   if (!rows.length) return null;
   return (
@@ -136,7 +142,7 @@ export function Recent({ topic, tracked }: { topic: TopicFacts; tracked: Tracked
       <h2 className="font-bold">{t("health.latest")}</h2>
       <ul className="divide-y divide-line">
         {rows.slice(-5).reverse().map((r) => (
-          <li key={r.id} className="flex justify-between gap-3 py-2 text-sm"><span className="min-w-0 break-words font-semibold">{r.text}</span><span className="shrink-0 text-muted">{whenLabel(r.at)}</span></li>
+          <li key={r.id} className="flex flex-wrap justify-between gap-x-3 py-2 text-sm"><span className="min-w-0 break-words font-semibold">{r.text}</span><span className="shrink-0 text-muted">{whenLabel(r.at)}</span></li>
         ))}
       </ul>
       <More to={`/history${only}`}>{t("health.seeAll")}</More>

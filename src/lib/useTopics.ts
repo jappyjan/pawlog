@@ -17,6 +17,7 @@ export function useTopics(data: DogData | null, tracked: Tracked) {
       kcalGoal: dog.kcalGoalPerDay,
       treatLimitPct: dog.treatLimitPct,
       walkGoal: dog.walkGoalPerDay,
+      birthDate: dog.birthDate,
       behaviours: tracked.watched.map((b) => ({ id: b._id, name: b.name })),
       commands: tracked.trained.map((c) => ({ id: c._id, name: c.name, tries: tracked.triesOf(c._id) })),
     };

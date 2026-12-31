@@ -1,8 +1,9 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { mutation, query } from "./_generated/server";
 import { clean, requireDog } from "./lib";
-import { eventType, mealFields, stoolFields } from "./schema";
+import { RATE_LIMITS } from "./limits";
+import { eventType, mealFields, stoolFields, vitals } from "./schema";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { tickDueReminder } from "./medications";
@@ -15,16 +16,37 @@ const eventFields = {
   ...stoolFields,
   ...mealFields,
   weightKg: v.optional(v.number()),
+  vitals: v.optional(vitals),
   medicationId: v.optional(v.id("medications")),
   amount: v.optional(v.string()),
   notes: v.optional(v.string()),
 };
 
-type Fields = { items?: Doc<"events">["items"]; kcal?: number; stoolScore?: number };
+type Vitals = Doc<"events">["vitals"];
+type Fields = { items?: Doc<"events">["items"]; kcal?: number; stoolScore?: number; vitals?: Vitals };
+
+/** A health check holds at least one thing, and only plausible numbers. */
+function checkVitals(checked: NonNullable<Vitals>): Vitals {
+  const out = { ...checked };
+  for (const rate of ["breathing", "pulse"] as const) {
+    const n = out[rate];
+    if (n === undefined) continue;
+    const { min, max } = RATE_LIMITS[rate];
+    if (!(n >= min && n <= max)) throw new ConvexError("That rate looks off");
+    out[rate] = Math.round(n);
+  }
+  if (out.body !== undefined) {
+    if (!(out.body >= 1 && out.body <= 9)) throw new ConvexError("The body condition goes from 1 to 9");
+    out.body = Math.round(out.body);
+  }
+  if (Object.values(out).every((x) => x === undefined)) throw new ConvexError("Check at least one thing");
+  return out;
+}
 
 /** Validate ranges and derive the meal's kcal total from its items. */
 function normalize<T extends Fields>(f: T): T {
   if (f.stoolScore !== undefined) f.stoolScore = Math.min(7, Math.max(1, Math.round(f.stoolScore)));
+  if (f.vitals) f.vitals = checkVitals(f.vitals);
   if (f.items) {
     f.items = f.items
       .map((i) => ({ ...i, name: i.name.trim() }))
@@ -42,6 +64,7 @@ export const log = mutation({
   args: { dogId: v.id("dogs"), type: eventType, at: v.optional(v.number()), ...eventFields },
   handler: async (ctx, { dogId, type, at, ...rest }) => {
     const { dog, userId } = await requireDog(ctx, dogId);
+    if (type === "vitals" && !rest.vitals) throw new ConvexError("Check at least one thing");
     const eventId = await ctx.db.insert("events", {
       householdId: dog.householdId,
       dogId,

@@ -17,6 +17,7 @@ export const meal = (day: Day, items: Item[], extra: Partial<Entry> = {}): Entry
   return entry("meal", day, { items, kcal: kcals.length ? kcals.reduce((a, b) => a + b, 0) : undefined, ...extra });
 };
 export const weigh = (day: Day, weightKg: number) => entry("weight", day, { weightKg });
+export const check = (day: Day, vitals: Entry["vitals"], hour = 12) => entry("vitals", day, { vitals, at: at(day, hour) });
 export const note = (day: Day, severity: number, behaviourId = "lick"): BehaviourEntry => ({ behaviourId, at: at(day), severity });
 
 export const food = (fid: string, extra: Partial<FoodInfo> = {}): FoodInfo => ({ id: fid, name: fid, kind: "dry", unit: "g", kcalPer: 350, ...extra });

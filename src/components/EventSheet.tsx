@@ -18,6 +18,10 @@ import { WhenField } from "./WhenField";
 import { StoolDetails, stoolArgs, useStool } from "./StoolDetails";
 import { initialMeal, mealArgs, MealFields, type Meal } from "./MealFields";
 import { TrialWarning } from "./TrialWarning";
+import { VitalsFields } from "./VitalsFields";
+import { ACT_DAYS } from "../lib/analysis/thresholds";
+import { findingsIn } from "../lib/analysis/vitals";
+import { findingText, vitalsDraft, vitalsOf } from "../lib/vitals";
 import { useTrialCheck, useTrialWarningText } from "../lib/useTrialCheck";
 
 /** What can be logged as an event: every type, with treats as their own choice. */
@@ -92,6 +96,7 @@ function Fields({ kind, event, past, onDone, meal0 }: FormProps & { meal0: Meal 
   const [poop, setPoop] = useState(event?.poop ?? false);
   const [stool, setStool] = useStool(event);
   const [meal, setMeal] = useState(meal0);
+  const [vitals, setVitals] = useState(() => vitalsDraft(event?.vitals));
   // null = untouched: new doses preselect the first active med and its dosage.
   const [medPick, setMedPick] = useState<string | null>(event ? (event.medicationId ?? "") : null);
   const [amountEdit, setAmountEdit] = useState<string | null>(event ? (event.amount ?? "") : null);
@@ -106,9 +111,9 @@ function Fields({ kind, event, past, onDone, meal0 }: FormProps & { meal0: Meal 
 
   const here = useStillHere();
   const leave = () => here.current && onDone();
-  const check = useTrialCheck();
+  const trialCheck = useTrialCheck();
   const warningText = useTrialWarningText();
-  const done = (id: Id<"events">, what: string, warning?: string) => {
+  const done = (id: Id<"events">, what: string, warning?: string | null) => {
     toast({
       text: [t("log.logged", { what }), warning].filter(Boolean).join("\n"),
       long: !!warning,
@@ -132,12 +137,18 @@ function Fields({ kind, event, past, onDone, meal0 }: FormProps & { meal0: Meal 
       onSubmit={async (e) => {
         e.preventDefault();
         const fd = new FormData(e.currentTarget);
+        const check = type === "vitals" ? vitalsOf(vitals) : null;
+        if (check && "problem" in check) {
+          if (check.problem !== "empty") document.getElementById(`vit-${check.problem}`)?.focus();
+          return toast({ text: t(check.problem === "empty" ? "errors.server.checkOne" : "errors.server.rate"), error: true });
+        }
         const fields = {
           at: whenAt(when),
           notes: String(fd.get("notes") ?? event?.notes ?? ""),
           ...(type === "walk" && { durationMin: num(fd.get("durationMin")), distanceKm: num(fd.get("distanceKm")), pee, poop }),
           ...(((type === "walk" && poop) || type === "poop") && stoolArgs(stool)),
           ...(type === "weight" && { weightKg: num(fd.get("weightKg")) }),
+          ...(check && { vitals: check.vitals }),
           ...(type === "meal" && mealArgs(meal, foods)),
           ...(type === "medication" && { amount, medicationId: medId ? (medId as Id<"medications">) : undefined }),
         };
@@ -152,7 +163,9 @@ function Fields({ kind, event, past, onDone, meal0 }: FormProps & { meal0: Meal 
           } else {
             const id = await log({ dogId: dog._id, type, ...fields });
             const items = type === "meal" ? mealArgs(meal, foods).items : [];
-            done(id, kindLabel(kind, t), type === "meal" && meal.appetite !== "none" ? warningText(check(items, fields.at)) : undefined);
+            // Not for a check from long ago that is only added now.
+            const urgent = check && fields.at > Date.now() - ACT_DAYS * 86_400_000 && findingsIn(check.vitals).find((f) => f.urgent);
+            done(id, kindLabel(kind, t), type === "meal" && meal.appetite !== "none" ? warningText(trialCheck(items, fields.at)) : urgent ? findingText(urgent.id) : null);
           }
         } catch (err) {
           toast({ text: errorMessage(err), error: true });
@@ -191,6 +204,8 @@ function Fields({ kind, event, past, onDone, meal0 }: FormProps & { meal0: Meal 
           </div>
         </div>
       )}
+
+      {type === "vitals" && <VitalsFields value={vitals} onChange={setVitals} at={whenAt(when)} />}
 
       {type === "medication" && (
         <>
@@ -247,7 +262,7 @@ function Fields({ kind, event, past, onDone, meal0 }: FormProps & { meal0: Meal 
                   setBusy(true);
                   try {
                     const id = await log({ dogId: dog._id, type: "meal", mealKind: "meal", mealName: m.name, items: m.items, at });
-                    done(id, m.name, warningText(check(m.items, at)));
+                    done(id, m.name, warningText(trialCheck(m.items, at)));
                   } catch (err) {
                     toast({ text: errorMessage(err), error: true });
                     setBusy(false);
@@ -261,7 +276,7 @@ function Fields({ kind, event, past, onDone, meal0 }: FormProps & { meal0: Meal 
                     {m.items.map(itemText).join(" + ")}
                     {m.kcal ? ` · ${m.kcal} kcal` : ""}
                   </span>
-                  <TrialWarning check={check(m.items, whenAt(when))} compact />
+                  <TrialWarning check={trialCheck(m.items, whenAt(when))} compact />
                 </span>
                 <span className="btn-primary pointer-events-none px-3 py-1.5 text-sm">{t("foodPage.logNow")}</span>
               </button>

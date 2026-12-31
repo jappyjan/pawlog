@@ -9,11 +9,14 @@ import {
   LOOSE_SHARE_CHANGE,
   MIN_DAYS_AVERAGE,
   MIN_DAYS_SIDE,
+  MIN_RATE_DAYS_SIDE,
   MIN_WEIGHINS_SIDE,
+  RATE_CHANGE,
   STOOL_SCORE_CHANGE,
   WALKING_CHANGE,
   WEIGHT_CHANGE_SHARE,
 } from "./thresholds";
+import type { Rate } from "./vitals";
 
 export type Span = { from: Day; to: Day };
 export type Change = "better" | "worse" | "same" | "up" | "down";
@@ -89,6 +92,19 @@ export function compareWeight(days: Days, before: Span, after: Span): Comparison
   if (a.n >= MIN_WEIGHINS_SIDE && b.n >= MIN_WEIGHINS_SIDE) {
     const delta = (b.avg! - a.avg!) / a.avg!;
     change = delta >= WEIGHT_CHANGE_SHARE ? "up" : delta <= -WEIGHT_CHANGE_SHARE ? "down" : "same";
+  }
+  return { before: a, after: b, change };
+}
+
+/** Breathing or pulse at rest, by the averages of the days it was counted on. */
+export function compareRate(days: Days, rate: Rate, before: Span, after: Span): Comparison {
+  const pick = (d: Day) => metricValue(days.get(d), { kind: rate });
+  const a = stat(values(before, pick));
+  const b = stat(values(after, pick));
+  let change: Change | null = null;
+  if (a.n >= MIN_RATE_DAYS_SIDE && b.n >= MIN_RATE_DAYS_SIDE) {
+    const delta = (b.avg! - a.avg!) / a.avg!;
+    change = delta >= RATE_CHANGE - 1e-9 ? "up" : delta <= -RATE_CHANGE + 1e-9 ? "down" : "same";
   }
   return { before: a, after: b, change };
 }

@@ -10,6 +10,7 @@ import { StoolStrip, WeekChart, WeightLine } from "../components/health/charts";
 import { MarkDaysSheet } from "../components/health/MarkDaysSheet";
 import { MedsCard } from "../components/health/MedsCard";
 import { DidItHelp, LinkRows, LogNow, Recent } from "../components/health/parts";
+import { SignList } from "../components/health/SignList";
 import { Untagged } from "../components/health/Untagged";
 import { VetCard } from "../components/health/VetCard";
 import { PageHeader } from "../components/PageHeader";
@@ -107,8 +108,9 @@ function Topic({ topic, stats, tracked }: { topic: TopicFacts; stats: Topics; tr
       />
 
       <section className="card space-y-1 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <p className="min-w-0 break-words text-lg font-bold leading-snug">{verdict}</p>
+        <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+          {/* On a narrow screen the mark goes below instead of squeezing a long sentence. */}
+          <p className="min-w-0 grow basis-40 break-words text-lg font-bold leading-snug">{verdict}</p>
           {topic.status !== "ok" && <StatusMark status={topic.status} words />}
         </div>
         {basis && <p className="text-sm text-muted">{basis}</p>}
@@ -116,21 +118,25 @@ function Topic({ topic, stats, tracked }: { topic: TopicFacts; stats: Topics; tr
 
       <LogNow topic={topic} tracked={tracked} onLog={setLog} />
 
-      <section className="card space-y-4 p-4">
-        <div className="flex gap-2" role="group" aria-label={t("health.period")}>
-          {PERIODS.map((p) => (
-            <button key={p.weeks} type="button" aria-pressed={weeks === p.weeks} className={`chip ${weeks === p.weeks ? "chip-on" : ""}`} onClick={() => setWeeks(p.weeks)}>{t(p.label)}</button>
-          ))}
-        </div>
-        {topic.kind === "weight" ? <WeightLine key={weeks} data={data} topic={topic} days={weeks * 7} changes={changes} /> : <WeekChart key={weeks} stats={stats} topic={topic} n={weeks} changes={changes} />}
-        {kind === "stool" && <StoolStrip data={data} />}
-        {kind !== "training" && (
-          <>
-            <More to="/timeline">{t("health.longer")}</More>
-            <DidItHelp stats={stats} topic={topic} changes={changes} />
-          </>
-        )}
-      </section>
+      {topic.kind === "signs" ? (
+        topic.signs.length > 0 && <section className="card px-4 py-1.5"><SignList signs={topic.signs} /></section>
+      ) : (
+        <section className="card space-y-4 p-4">
+          <div className="flex gap-2" role="group" aria-label={t("health.period")}>
+            {PERIODS.map((p) => (
+              <button key={p.weeks} type="button" aria-pressed={weeks === p.weeks} className={`chip ${weeks === p.weeks ? "chip-on" : ""}`} onClick={() => setWeeks(p.weeks)}>{t(p.label)}</button>
+            ))}
+          </div>
+          {topic.kind === "weight" ? <WeightLine key={weeks} data={data} topic={topic} days={weeks * 7} changes={changes} /> : <WeekChart key={weeks} stats={stats} topic={topic} n={weeks} changes={changes} />}
+          {kind === "stool" && <StoolStrip data={data} />}
+          {kind !== "training" && (
+            <>
+              <More to="/timeline">{t("health.longer")}</More>
+              <DidItHelp stats={stats} topic={topic} changes={changes} />
+            </>
+          )}
+        </section>
+      )}
 
       {(kind === "behaviour" || kind === "stool") && (
         <section className="card space-y-4 p-4">

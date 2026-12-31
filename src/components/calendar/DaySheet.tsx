@@ -12,6 +12,7 @@ import { useApp } from "../../lib/app";
 import type { DogData } from "../../lib/useDogData";
 import { addDays, startOfDayIn, type Day } from "../../lib/analysis/dates";
 import { metricValue } from "../../lib/analysis/metrics";
+import { RATES } from "../../lib/analysis/vitals";
 import { dayFull, num } from "../../lib/labels";
 
 /** Everything about one household day. */
@@ -55,6 +56,10 @@ function Body({ data, day }: { data: DogData; day: Day }) {
     ...(d?.walk ? [[t("calendar.walking"), minutes === null ? t("calendar.walksOnly", { count: d.walk.n }) : t("calendar.walks", { count: d.walk.n, min: num(minutes) })] as [string, string]] : []),
     ...(d?.food ? [[t("calendar.calories"), d.food.unknownKcal ? t("marks.unknownKcal") : t("marks.kcal", { kcal: num(d.food.kcal) })] as [string, string]] : []),
     ...(weight !== null ? [[t("calendar.weight"), num(weight, 1)] as [string, string]] : []),
+    ...RATES.flatMap((r): [string, string][] => {
+      const v = metricValue(d, { kind: r });
+      return v === null ? [] : [[t(`calendar.${r}`), num(v)]];
+    }),
   ];
   const medName = (id: string) => data.medications.find((m) => m.id === id)?.name ?? t("factor.deletedMed");
 

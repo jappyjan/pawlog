@@ -1,13 +1,15 @@
-import type { ReactNode } from "react";
-import { FlaskConical, Pill, Plus, Stethoscope, Utensils } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { FlaskConical, HeartPulse, Pill, Plus, Stethoscope, Utensils } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { More, NumberCard, ReactionCard, StatusMark, WideCard } from "../components/health/cards";
 import { Mini, StoolStrip } from "../components/health/charts";
 import { goalOf, rangeText } from "../components/health/goal";
+import { SignList } from "../components/health/SignList";
+import { EventSheet } from "../components/EventSheet";
 import { LINK_DAYS } from "../lib/analysis/links";
 import type { Status } from "../lib/analysis/summary";
-import { behaviourAnswer, overall, trainingAnswer, watchFirst, type TopicFacts, type TopicKind } from "../lib/analysis/topics";
+import { behaviourAnswer, overall, trainingAnswer, vitalsAnswer, watchFirst, type TopicFacts, type TopicKind } from "../lib/analysis/topics";
 import { useApp } from "../lib/app";
 import { reactionText, topicText, weightQuestion } from "../lib/topicText";
 import { useDogData } from "../lib/useDogData";
@@ -40,18 +42,22 @@ function Report({ stats }: { stats: Topics }) {
   const { t } = useTranslation();
   const { data, topics, suspect, trial, compared } = stats;
   const of = <K extends TopicKind>(kind: K) => topics.filter((x): x is Extract<TopicFacts, { kind: K }> => x.kind === kind);
-  const [[stool], [weight], [food], [walking], behaviours, commands] = [of("stool"), of("weight"), of("food"), of("walking"), of("behaviour"), of("training")];
+  const [[stool], [weight], [food], [walking], [signs], behaviours, commands] = [of("stool"), of("weight"), of("food"), of("walking"), of("signs"), of("behaviour"), of("training")];
+  const rates = [...of("breathing"), ...of("pulse")];
   const say = (topic: TopicFacts) => topicText(topic, dog.name);
 
   const behaviour = behaviourAnswer(behaviours);
   const training = trainingAnswer(commands);
+  const vitals = vitalsAnswer(rates, signs);
+  // Only what this dog is checked for gets a card.
+  const counted = rates.filter((x) => x.latest);
   const { q, yes } = weightQuestion(weight, dog.goalDirection, dog.name);
   // Food and walks are what moves the weight, so they share its question and only speak up when something is off.
   const off = [food, walking].filter((x) => x.status === "watch");
   const before = say(stool).before;
   const goal = rangeText(goalOf(dog));
 
-  const parts: { id: string; q: string; a: string; status: Status | null; cards: ReactNode }[] = [
+  const parts: { id: string; q: string; a: string; status: Status | null; /** Goes above everything else. */ urgent?: boolean; cards: ReactNode }[] = [
     {
       id: "behaviour",
       q: t("health.q.behaviour"),
@@ -96,6 +102,22 @@ function Report({ stats }: { stats: Topics }) {
       ),
     },
   ];
+  parts.push({
+    id: "vitals",
+    q: t("health.q.vitals", { name: dog.name }),
+    a: vitals.answer === "watch" ? vitals.watch.map((x) => say(x).verdict).join(" ") : t(`health.vitals.${vitals.answer}`),
+    status: vitals.status,
+    urgent: vitals.answer === "watch" && vitals.urgent,
+    cards:
+      counted.length || signs.signs.length ? (
+        <>
+          {cardsOf(stats, counted)}
+          {signs.signs.length > 0 && <WideCard topic={signs}><SignList signs={signs.signs} small /></WideCard>}
+        </>
+      ) : (
+        <DoCheck />
+      ),
+  });
   if (commands.length) parts.push({ id: "training", q: t("health.q.training", { name: dog.name }), a: t(`health.training.${training.answer}`), status: training.status, cards: cardsOf(stats, commands) });
 
   // Practised commands say nothing about how the dog is doing.
@@ -103,7 +125,7 @@ function Report({ stats }: { stats: Topics }) {
   return (
     <>
       {state !== "watch" && <p className="text-sm text-muted">{t(state === "ok" ? "health.good" : "summary.noData", { name: dog.name })}</p>}
-      {watchFirst(parts, (p) => p.status === "watch").map(({ id, q, a, status, cards }) => (
+      {watchFirst(watchFirst(parts, (p) => p.status === "watch"), (p) => !!p.urgent).map(({ id, q, a, status, cards }) => (
         <section key={id} className="space-y-2.5 pt-1" aria-labelledby={`q-${id}`}>
           <div>
             <div className="flex items-start justify-between gap-2 max-[17rem]:flex-wrap">
@@ -115,6 +137,19 @@ function Report({ stats }: { stats: Topics }) {
           <div className="grid grid-cols-2 gap-2 max-[17rem]:grid-cols-1">{cards}</div>
         </section>
       ))}
+    </>
+  );
+}
+
+function DoCheck() {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="col-span-full flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-dashed border-line text-sm font-semibold text-brand-ink" onClick={() => setOpen(true)}>
+        <HeartPulse className="size-4" aria-hidden /> {t("health.doCheck")}
+      </button>
+      <EventSheet open={open} onClose={() => setOpen(false)} initialType="vitals" />
     </>
   );
 }

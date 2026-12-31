@@ -23,6 +23,7 @@ function slim(e: Doc<"events">) {
     kcal: e.kcal,
     appetite: e.appetite,
     weightKg: e.weightKg,
+    vitals: e.vitals,
     medicationId: e.medicationId as string | undefined,
     // Free text only where the long-term views show it.
     notes: e.type === "vet" || e.type === "symptom" ? e.notes : undefined,

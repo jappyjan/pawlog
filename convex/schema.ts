@@ -11,6 +11,7 @@ export const eventType = v.union(
   v.literal("vet"),
   v.literal("symptom"),
   v.literal("note"),
+  v.literal("vitals"),
 );
 
 export const repeat = v.union(
@@ -55,6 +56,18 @@ export const stoolFields = {
   stoolColor: v.optional(stoolColor),
   stoolFlags: v.optional(v.array(stoolFlag)),
 };
+
+/** A health check: what can be counted, seen or felt on a resting dog without any device. All optional. */
+export const vitals = v.object({
+  breathing: v.optional(v.number()), // breaths a minute
+  pulse: v.optional(v.number()), // heartbeats a minute
+  gums: v.optional(v.union(v.literal("pink"), v.literal("pale"), v.literal("blue"), v.literal("red"), v.literal("yellow"))),
+  refill: v.optional(v.union(v.literal("fast"), v.literal("slow"))), // how soon a pressed gum is pink again; slow = 2 s or longer
+  skin: v.optional(v.union(v.literal("fast"), v.literal("slow"))), // how soon a lifted fold of skin lies flat
+  energy: v.optional(v.union(v.literal("normal"), v.literal("low"), v.literal("veryLow"))),
+  thirst: v.optional(v.union(v.literal("less"), v.literal("normal"), v.literal("more"))),
+  body: v.optional(v.number()), // 1–9 body condition score (1 thin … 4–5 ideal … 9 obese)
+});
 
 export const docFile = v.object({
   storageId: v.id("_storage"),
@@ -195,6 +208,7 @@ export default defineSchema({
     ...stoolFields,
     ...mealFields,
     weightKg: v.optional(v.number()),
+    vitals: v.optional(vitals),
     medicationId: v.optional(v.id("medications")),
     amount: v.optional(v.string()),
     notes: v.optional(v.string()),

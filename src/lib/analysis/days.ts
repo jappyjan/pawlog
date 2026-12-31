@@ -2,6 +2,7 @@ import { dayOf, type Day } from "./dates";
 import { foodKey, indexFoods, mealCalories, resolveItem, type FoodIndex } from "./foods";
 import { isLooseScore, stoolScoreOf, stoolWarning } from "./stool";
 import type { BehaviourEntry, Entry, FoodInfo, Mark } from "./types";
+import { RATES } from "./vitals";
 
 export type DayFood = {
   /** At least one meal or treat is logged. */
@@ -27,6 +28,8 @@ export type DayData = {
   pees: number;
   warnings: number;
   weight?: { sum: number; n: number };
+  breathing?: { sum: number; n: number };
+  pulse?: { sum: number; n: number };
   /** `durations` holds the minutes of the walks that have any. */
   walk?: { n: number; durations: number[] };
   food?: DayFood;
@@ -83,6 +86,13 @@ export function buildDays({ entries, behaviours, foods, marks, timeZone, today }
       d.weight ??= { sum: 0, n: 0 };
       d.weight.sum += e.weightKg;
       d.weight.n++;
+    }
+    for (const rate of RATES) {
+      const n = e.vitals?.[rate];
+      if (n === undefined) continue;
+      const r = (d[rate] ??= { sum: 0, n: 0 });
+      r.sum += n;
+      r.n++;
     }
     if (e.type === "meal") addMeal(d, e, index);
   }
