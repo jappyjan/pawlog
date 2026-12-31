@@ -1,7 +1,7 @@
 import { addDays, dayOf, dayRange, diffDays, type Day } from "./dates";
 import type { Days } from "./days";
 import { windowsAround, type ChangeEvent } from "./beforeAfter";
-import { compareBehaviour, compareCalories, compareStool, compareWalking, compareWeight, looseShare, type Change, type Comparison } from "./compare";
+import { compareBehaviour, compareCalories, compareRate, compareStool, compareWalking, compareWeight, looseShare, type Change, type Comparison } from "./compare";
 import { averageIntake, feedingVerdict, feedingWindow, intakeBetween, treatLimit, type FeedingVerdict, type Intake } from "./feeding";
 import { metricValue, stat, type Stat } from "./metrics";
 import { worstWarning, type StoolReason } from "./stool";
@@ -21,6 +21,7 @@ import {
 } from "./thresholds";
 import type { Trial } from "./trial";
 import type { Entry } from "./types";
+import { isPuppy, isUrgent, latestRate, latestSigns, rateLimits, rateOff, type Rate, type Reading, type SignNow } from "./vitals";
 import { weighDays, weightVerdict, type Goal, type WeightVerdict } from "./weight";
 
 /** The dog's log and what is wanted for the dog, as far as the health topics need them. */
@@ -36,13 +37,14 @@ export type TopicInput = {
   kcalGoal?: number;
   treatLimitPct?: number;
   walkGoal?: number;
+  birthDate?: Day;
   /** The watched ones only, commands with their tries, oldest first. */
   behaviours: { id: string; name: string }[];
   commands: { id: string; name: string; tries: Try[] }[];
 };
 export type Try = { at: number; result: number };
 
-export type TopicKind = "behaviour" | "stool" | "weight" | "food" | "walking" | "training";
+export type TopicKind = "behaviour" | "stool" | "weight" | "food" | "walking" | "training" | Rate | "signs";
 type Trend = "better" | "worse" | "same" | null;
 
 type Base<K extends TopicKind> = {
@@ -76,7 +78,21 @@ export type TrainingTopic = Base<"training"> & {
   before: { first: number; n: number } | null;
   lastDay: Day | null;
 };
-export type TopicFacts = BehaviourTopic | StoolTopic | WeightTopic | FoodTopic | WalkingTopic | TrainingTopic;
+/** Breathing or pulse at rest. */
+export type RateTopic<K extends Rate = Rate> = K extends Rate
+  ? Base<K> & {
+      latest: Reading | null;
+      /** How the latest count lies outside what is fine; null when it is fine or too long ago. */
+      off: "high" | "low" | null;
+      limits: { low: number; high: number };
+      before: Stat;
+      after: Stat;
+      rate: Change | null;
+    }
+  : never;
+/** What was seen and felt in the latest health checks. */
+export type SignsTopic = Base<"signs"> & { signs: SignNow[]; /** Those that stand out, the most pressing first. */ found: SignNow[]; /** Also when that is too long ago to say anything. */ lastDay: Day | null };
+export type TopicFacts = BehaviourTopic | StoolTopic | WeightTopic | FoodTopic | WalkingTopic | TrainingTopic | RateTopic | SignsTopic;
 
 /** Which warning sign to name: the most serious one, how often it was seen, and when last. */
 export function stoolWarningIn({ entries, timeZone, today }: Pick<TopicInput, "entries" | "timeZone" | "today">): StoolTopic["warning"] {
@@ -140,6 +156,35 @@ function walkingTopic({ days, today, walkGoal = DEFAULT_WALK_GOAL }: TopicInput)
   };
 }
 
+function rateTopic<K extends Rate>(kind: K, { days, entries, today, timeZone, birthDate }: TopicInput, weight: WeightVerdict): RateTopic<K> {
+  const { current, previous } = summarySpans(today);
+  const { before, after, change } = compareRate(days, kind, previous, current);
+  const latest = latestRate(entries, kind, timeZone, today);
+  const build = { kg: weight.latest?.kg ?? null, puppy: isPuppy(birthDate, today) };
+  const recent = latest !== null && latest.day >= current.from;
+  const off = recent ? rateOff(kind, latest.value, build) : null;
+  // Excitement moves the pulse too easily for a rise within the usual range to mean something.
+  const rising = kind === "breathing" && change === "up";
+  const topic: Omit<RateTopic, "kind"> & { kind: Rate } = {
+    id: kind,
+    kind,
+    status: !recent ? "noData" : off || rising ? "watch" : "ok",
+    change: change === null ? null : rising ? "worse" : "same",
+    latest,
+    off,
+    limits: rateLimits(kind, build),
+    before,
+    after,
+    rate: change,
+  };
+  return topic as RateTopic<K>;
+}
+
+function signsTopic({ entries, timeZone, today }: TopicInput): SignsTopic {
+  const { signs, found, lastDay } = latestSigns(entries, timeZone, today);
+  return { id: "signs", kind: "signs", status: found.length ? "watch" : signs.length ? "ok" : "noData", change: null, signs, found, lastDay };
+}
+
 const firstCues = (tries: Try[]) => ({ first: tries.filter((t) => t.result === 2).length, n: tries.length });
 
 export function trainingTopic({ id, name, tries }: { id: string; name: string; tries: Try[] }, timeZone: string): TrainingTopic {
@@ -169,6 +214,9 @@ export function topicsOf(input: TopicInput): TopicFacts[] {
     weight,
     foodTopic(input, weight.verdict),
     walkingTopic(input),
+    rateTopic("breathing", input, weight.verdict),
+    rateTopic("pulse", input, weight.verdict),
+    signsTopic(input),
     ...input.commands.map((c) => trainingTopic(c, input.timeZone)),
   ];
 }
@@ -206,6 +254,11 @@ export function weeksOf(input: TopicInput, topic: Pick<TopicFacts, "kind" | "id"
         const week = firstCues(tries.filter((t) => t.day >= from && t.day <= to));
         return week.n ? week.first / week.n : null;
       }
+      case "breathing":
+      case "pulse":
+        return daily(from, to, (d) => metricValue(days.get(d), { kind: topic.kind as Rate }));
+      case "signs":
+        return null;
     }
   };
   return blocks(today, n).map((w) => ({ ...w, value: value(w.from, w.to) }));
@@ -215,8 +268,8 @@ export function weeksOf(input: TopicInput, topic: Pick<TopicFacts, "kind" | "id"
 
 /** The changes in [from, to] that may show in a topic. */
 export function changesFor<C extends Pick<ChangeEvent, "day" | "kind">>(kind: TopicKind, changes: C[], trials: Pick<Trial, "start">[], from: Day, to: Day): C[] {
-  // Training is not explained by food or medication.
-  if (kind === "training") return [];
+  // Training is not explained by food or medication, and signs have no course over time.
+  if (kind === "training" || kind === "signs") return [];
   return changes.filter(
     (c) =>
       c.day >= from &&
@@ -229,7 +282,7 @@ export function changesFor<C extends Pick<ChangeEvent, "day" | "kind">>(kind: To
 
 export type Around = { before: number; after: number; change: Change } | { change: null; /** Enough days, but meals may be missing. */ unsure: boolean };
 
-/** A topic up to four weeks before and after something changed; null for training, which food and medication don't explain. */
+/** A topic up to four weeks before and after something changed; null for what has none. */
 export function aroundChange({ days, today }: Pick<TopicInput, "days" | "today">, topic: Pick<TopicFacts, "kind" | "id">, day: Day): Around | null {
   const { before, after } = windowsAround(day, SUMMARY_DAYS, today);
   const of = (c: Comparison, unsure = false): Around => (c.change === null ? { change: null, unsure } : { before: c.before.avg!, after: c.after.avg!, change: c.change });
@@ -248,7 +301,11 @@ export function aroundChange({ days, today }: Pick<TopicInput, "days" | "today">
     }
     case "walking":
       return of(compareWalking(days, before, after));
+    case "breathing":
+    case "pulse":
+      return of(compareRate(days, topic.kind, before, after));
     case "training":
+    case "signs":
       return null;
   }
 }
@@ -275,6 +332,18 @@ export function trainingAnswer(topics: TrainingTopic[]): { answer: TrainingAnswe
   if (topics.every((x) => x.change === null)) return { answer: "tooFew", status: "noData" };
   if (has("worse")) return { answer: has("better") ? "mixed" : "worse", status: null };
   return { answer: has("better") ? "better" : "same", status: "ok" };
+}
+
+export type VitalsAnswer = { answer: "none" | "old" | "fine"; status: Status } | { answer: "watch"; status: "watch"; /** What to tell. */ watch: (RateTopic | SignsTopic)[]; /** Can't wait. */ urgent: boolean };
+
+/** What the health checks say. */
+export function vitalsAnswer(rates: RateTopic[], signs: SignsTopic): VitalsAnswer {
+  // Next to "call a vet now" nothing else needs reading.
+  if (signs.found.some(isUrgent)) return { answer: "watch", status: "watch", watch: [signs], urgent: true };
+  const watch = [...rates, signs].filter((x) => x.status === "watch");
+  if (watch.length) return { answer: "watch", status: "watch", watch, urgent: false };
+  if ([...rates, signs].some((x) => x.status === "ok")) return { answer: "fine", status: "ok" };
+  return { answer: signs.lastDay || rates.some((r) => r.latest) ? "old" : "none", status: "noData" };
 }
 
 /** How the dog is doing in one word: "ok" only when something was judged and nothing needs watching. */

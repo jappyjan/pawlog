@@ -19,7 +19,7 @@ import { useTracked } from "../lib/useTracked";
 
 const Calendar = lazy(() => import("../components/calendar/Calendar").then((m) => ({ default: m.Calendar })));
 
-const TYPES = ["walk", "pee", "poop", "meal", "medication", "weight", "vet", "symptom", "note"] as const satisfies EventType[];
+const TYPES = ["walk", "pee", "poop", "meal", "medication", "weight", "vitals", "vet", "symptom", "note"] as const satisfies EventType[];
 const FILTERS = ["behaviour", "training", ...TYPES] as const;
 type Filter = (typeof FILTERS)[number];
 /** Behaviour and training are all loaded at once; so many days of them are shown at a time. */

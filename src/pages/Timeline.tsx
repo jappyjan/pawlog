@@ -8,6 +8,7 @@ import { useBack } from "../lib/useBack";
 import { buckets, type Bucket } from "../lib/analysis/buckets";
 import { addDays, dayOf, type Day } from "../lib/analysis/dates";
 import { mainFoodDays } from "../lib/analysis/switches";
+import { RATES } from "../lib/analysis/vitals";
 import { bucketCalories, bucketStats, foodPeriods, joinsWeights, type Period } from "../lib/analysis/timeline";
 import { dayShort, dayFull, ingredientList, num } from "../lib/labels";
 
@@ -59,7 +60,7 @@ type Lane = {
   draw: (x: (i: number) => number, w: number) => ReactNode;
 };
 
-const COLORS = { behaviour: "#8b5cf6", stool: "#a16207", weight: "var(--color-brand)", calories: "#f97316", walking: "#10b981", food: "#0ea5e9", med: "#14b8a6" };
+const COLORS = { behaviour: "#8b5cf6", stool: "#a16207", weight: "var(--color-brand)", calories: "#f97316", walking: "#10b981", food: "#0ea5e9", med: "#14b8a6", breathing: "#0891b2", pulse: "#ec4899" };
 
 function buildLanes(data: DogData, bins: Bucket[], from: Day, t: TFunction): Lane[] {
   const n = (count: number) => t("timeline.days", { count });
@@ -133,6 +134,12 @@ function buildLanes(data: DogData, bins: Bucket[], from: Day, t: TFunction): Lan
 
   const walking = bucketStats(data.days, bins, { kind: "walking" });
   out.push(bars("walking", t("timeline.walking"), walking, [0, Math.max(1, ...walking.map((s) => s.avg ?? 0))], COLORS.walking, (v) => `${num(v)} min`));
+
+  // Two more lanes only for dogs whose breathing or pulse is counted.
+  for (const r of RATES) {
+    const stats = bucketStats(data.days, bins, { kind: r });
+    if (stats.some((s) => s.n)) out.push(bars(r, t(`timeline.${r}`), stats, [0, Math.max(1, ...stats.map((s) => s.avg ?? 0))], COLORS[r], (v) => num(v)));
+  }
 
   const overlaps = (p: { from: Day; to: Day }, b: Bucket) => p.from <= b.to && p.to >= b.from;
   const span = (p: { from: Day; to: Day }, x: (i: number) => number) => {

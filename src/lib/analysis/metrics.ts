@@ -1,6 +1,7 @@
 import type { DayData } from "./days";
+import type { Rate } from "./vitals";
 
-export type DailyMetric = { kind: "behaviour"; id: string } | { kind: "stool" } | { kind: "walking" } | { kind: "weight" };
+export type DailyMetric = { kind: "behaviour"; id: string } | { kind: "stool" } | { kind: "walking" } | { kind: "weight" } | { kind: Rate };
 export type Metric = DailyMetric | { kind: "calories" };
 
 /**
@@ -19,6 +20,11 @@ export function metricValue(d: DayData | undefined, m: DailyMetric): number | nu
       return d.walk && d.walk.durations.length === d.walk.n ? d.walk.durations.reduce((a, b) => a + b, 0) : null;
     case "weight":
       return d.weight ? d.weight.sum / d.weight.n : null;
+    case "breathing":
+    case "pulse": {
+      const r = d[m.kind];
+      return r ? r.sum / r.n : null;
+    }
   }
 }
 

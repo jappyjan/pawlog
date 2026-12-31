@@ -68,6 +68,14 @@ await b.mutation(api.events.log, { dogId, type: "meal", amount: "120 g" });
 const last = await a.query(api.events.lastTimes, { dogId });
 assert(last.pee && last.poop && last.walk && last.meal && last.weightKg === 12.4, "lastTimes includes walk pee/poop, meal, weight");
 
+const checkId = await b.mutation(api.events.log, { dogId, type: "vitals", vitals: { breathing: 18.4, pulse: 84, gums: "pink", body: 5 } });
+const checked = async () => (await a.query(api.events.range, { dogId, from: Date.now() - 3600e3 })).find((e) => e._id === checkId).vitals;
+assert((await checked()).breathing === 18 && (await checked()).gums === "pink", "partner sees the health check");
+await a.mutation(api.events.update, { eventId: checkId, at: Date.now(), vitals: { breathing: 20 } });
+assert((await checked()).breathing === 20 && (await checked()).gums === undefined, "a cleared sign of a health check is removed");
+const refused = (vitals) => a.mutation(api.events.log, { dogId, type: "vitals", vitals }).then(() => false, () => true);
+assert((await refused(undefined)) && (await refused({})) && (await refused({ pulse: 900 })) && (await refused({ body: 12 })), "empty and impossible health checks are refused");
+
 const tzName = "Europe/Berlin";
 const medId = await a.mutation(api.medications.create, {
   dogId, name: "Apoquel", dosage: "1 tablet",

@@ -3,7 +3,7 @@ import type { Dog } from "./app";
 import type { DogData } from "./useDogData";
 import { indexFoods } from "./analysis/foods";
 import { medicationPeriods, type MedInfo } from "./analysis/meds";
-import { ago, at, build, entry, food, item, meal, TODAY, TZ, weigh } from "./analysis/testkit";
+import { ago, at, build, check, entry, food, item, meal, TODAY, TZ, weigh } from "./analysis/testkit";
 import type { Trial } from "./analysis/trial";
 import type { Entry } from "./analysis/types";
 import type { Section } from "./vetSummary";
@@ -54,6 +54,13 @@ test("old stool entries say why they are a warning sign; weights show first and 
   const entries = [entry("poop", ago(2), { poopQuality: "diarrhea" }), weigh(ago(60), 21), weigh(ago(1), 20)];
   expect(lines({ entries }, "Stool").at(-1)).toBe("Warning signs: 28 Jun (score 7)");
   expect(lines({ entries }, "Weight")[0]).toBe("21.0 kg → 20.0 kg (2 weigh-in days)");
+});
+
+test("health checks: rates with their range, and only what was looked at is called fine", () => {
+  const entries = [check(ago(9), { breathing: 18, gums: "pink" }), check(ago(2), { breathing: 24, skin: "fast", body: 5 })];
+  expect(lines({ entries }, "Health checks at home")).toEqual(["Breathing at rest: average 21/min (18–24) on 2 days", "Body condition: 5 of 9, ideal (28 Jun)", "Nothing stood out in 2 checks of: Gums, Skin fold"]);
+  expect(lines({ entries: [...entries, check(ago(1), { gums: "pale", thirst: "more" })] }, "Health checks at home").at(-1)).toBe("Warning signs: 29 Jun (Gums: Pale or white, Drinking: More)");
+  expect(lines({ entries: [weigh(ago(1), 20)] }, "Health checks at home")).toEqual([]);
 });
 
 test("days of another year carry it", () => {

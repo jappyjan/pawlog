@@ -2,6 +2,7 @@ import {
   Bone,
   Droplet,
   Footprints,
+  HeartPulse,
   NotebookPen,
   Pill,
   Scale,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import type { Doc } from "../../convex/_generated/dataModel";
 import { itemText, stoolScoreOf } from "./nutrition";
+import { vitalsText } from "./vitals";
 import i18n from "../i18n";
 
 const t = i18n.t.bind(i18n);
@@ -29,6 +31,7 @@ export const EVENT_META: Record<EventType, { icon: LucideIcon | null; emoji: str
   vet: { icon: Stethoscope, emoji: "🩺", tint: "bg-rose-500/15 text-rose-700 dark:text-rose-300" },
   symptom: { icon: Thermometer, emoji: "🤒", tint: "bg-red-500/15 text-red-700 dark:text-red-300" },
   note: { icon: NotebookPen, emoji: "📝", tint: "bg-stone-500/15 text-stone-700 dark:text-stone-300" },
+  vitals: { icon: HeartPulse, emoji: "❤️", tint: "bg-pink-500/15 text-pink-700 dark:text-pink-300" },
 };
 
 export function EventIcon({ type, treat, large, className = "" }: { type: EventType; treat?: boolean; large?: boolean; className?: string }) {
@@ -77,6 +80,7 @@ export function describe(e: Doc<"events">, medName?: (id: string) => string | un
     if (e.appetite && e.appetite !== "all") parts.push(t(`meal.appetite.${e.appetite}`).toLowerCase());
   }
   if (e.type === "weight" && e.weightKg) parts.push(`${num(e.weightKg)} kg`);
+  if (e.vitals) parts.push(vitalsText(e.vitals));
   if (e.type === "medication" && e.medicationId) parts.push(medName?.(e.medicationId) ?? "");
   if (e.amount) parts.push(e.amount);
   return parts.filter(Boolean).join(" · ");

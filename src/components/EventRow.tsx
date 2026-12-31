@@ -1,5 +1,6 @@
 import type { Doc } from "../../convex/_generated/dataModel";
 import { describe, eventLabel, EventIcon } from "../lib/events";
+import { vitalsWarning } from "../lib/analysis/vitals";
 import { stoolWarning } from "../lib/nutrition";
 import { time } from "../lib/format";
 import { useApp } from "../lib/app";
@@ -17,7 +18,7 @@ export function EventRow({ e, medName, onClick }: { e: Doc<"events">; medName?: 
         <EventIcon type={e.type} treat={e.mealKind === "treat"} />
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">
-            {stoolWarning(e) && <span className="mr-1 rounded-md bg-red-500/15 px-1.5 py-0.5 text-xs font-bold text-red-700 dark:text-red-300">{t("stool.check")}</span>}
+            {(stoolWarning(e) || vitalsWarning(e.vitals)) && <span className="mr-1 rounded-md bg-red-500/15 px-1.5 py-0.5 text-xs font-bold text-red-700 dark:text-red-300">{t("stool.check")}</span>}
             {eventLabel(e)}{detail && <span className="font-normal text-muted"> · {detail}</span>}</span>
           {e.notes && <span className="block truncate text-sm text-muted">{e.notes}</span>}
         </span>

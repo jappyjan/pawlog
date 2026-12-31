@@ -11,6 +11,8 @@ import { metricValue, stat } from "./analysis/metrics";
 import { stoolScoreOf, stoolWarning } from "./analysis/stool";
 import { trialSlips } from "./analysis/trial";
 import { weighDays, weightVerdict } from "./analysis/weight";
+import { findingsIn, RATES, SIGNS } from "./analysis/vitals";
+import { signName, signValue } from "./vitals";
 import { BEHAVIOUR_HIGH, SWITCH_WINDOW, WARNING_SCORE } from "./analysis/thresholds";
 
 export type Section = { title: string; lines: string[] };
@@ -154,6 +156,29 @@ export function vetSummary(dog: Dog, data: DogData, from: Day, to: Day): Section
     scores.n ? t("vetSummary.stoolLine", { avg: num(scores.avg!, 1), loose, count: scores.n }) : t("vetSummary.noStool"),
     ...(warnings.length ? [t("vetSummary.warningLine", { list: capped(warnings, 6).join(", ") })] : []),
   ]);
+
+  // Health checks, for those who do them
+  const checks = entries.flatMap((e) => (e.vitals ? [{ at: e.at, vitals: e.vitals, day: dayOf(e.at, data.timeZone) }] : [])).sort((a, b) => b.at - a.at);
+  if (checks.length) {
+    const rates = RATES.flatMap((r) => {
+      const s = stat([...days.values()].map((d) => metricValue(d, { kind: r })));
+      const counts = checks.flatMap((c) => c.vitals[r] ?? []);
+      return s.n ? [t(`vetSummary.${r}`, { avg: num(s.avg!), min: num(Math.min(...counts)), max: num(Math.max(...counts)), count: s.n })] : [];
+    });
+    const figure = checks.find((c) => c.vitals.body !== undefined);
+    const off = checks.flatMap(({ day, vitals }) => {
+      const seen = findingsIn(vitals).filter((f) => f.sign !== "body").map((f) => `${signName(f.sign)}: ${signValue(f.sign, vitals[f.sign]!)}`);
+      return seen.length ? [`${date(day)} (${seen.join(", ")})`] : [];
+    });
+    // Only what was really looked at counts as fine.
+    const signs = SIGNS.filter((s) => s !== "body" && checks.some((c) => c.vitals[s] !== undefined));
+    const looked = checks.filter((c) => signs.some((s) => c.vitals[s] !== undefined)).length;
+    add(t("vetSummary.checks"), [
+      ...rates,
+      ...(figure ? [t("vetSummary.figure", { value: signValue("body", figure.vitals.body!), date: date(figure.day) })] : []),
+      ...(off.length ? [t("vetSummary.warningLine", { list: capped(off, 6).join(", ") })] : looked ? [t("vetSummary.checksFine", { count: looked, what: signs.map(signName).join(", ") })] : []),
+    ]);
+  }
 
   // Symptoms and vet visits
   const visits = entries

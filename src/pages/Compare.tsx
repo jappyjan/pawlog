@@ -7,8 +7,9 @@ import { PageHeader } from "../components/PageHeader";
 import { useBack } from "../lib/useBack";
 import { addDays } from "../lib/analysis/dates";
 import { overlapping, windowsAround, type ChangeEvent } from "../lib/analysis/beforeAfter";
-import { compareBehaviour, compareCalories, compareStool, compareWalking, compareWeight, type Comparison, type Span, type StoolComparison } from "../lib/analysis/compare";
+import { compareBehaviour, compareCalories, compareRate, compareStool, compareWalking, compareWeight, type Comparison, type Span, type StoolComparison } from "../lib/analysis/compare";
 import { BEFORE_AFTER_DAYS } from "../lib/analysis/thresholds";
+import { RATES } from "../lib/analysis/vitals";
 import { dayFull, ingredientList, num, percent } from "../lib/labels";
 
 const LISTED_DAYS = 365;
@@ -139,6 +140,10 @@ function Results({ data, before, after, medication }: { data: DogData; before: S
     note: calories.estimate ? t("compare.estimate") : undefined,
   });
   rows.push({ key: "walking", name: t("compare.walking"), result: compareWalking(data.days, before, after), format: (v) => `${num(v)} min` });
+  for (const r of RATES) {
+    const result = compareRate(data.days, r, before, after);
+    if (result.before.n || result.after.n) rows.push({ key: r, name: t(`compare.${r}`), result, format: (v) => num(v) });
+  }
 
   return (
     <section className="card p-4">

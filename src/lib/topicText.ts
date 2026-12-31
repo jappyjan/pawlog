@@ -3,9 +3,11 @@ import i18n, { lang } from "../i18n";
 import type { ChangeEvent } from "./analysis/beforeAfter";
 import type { Connection } from "./analysis/links";
 import type { Status } from "./analysis/summary";
-import type { Around, BehaviourTopic, FoodTopic, StoolTopic, TopicFacts, TrainingTopic, WalkingTopic, WeightTopic } from "./analysis/topics";
+import type { Around, BehaviourTopic, FoodTopic, RateTopic, SignsTopic, StoolTopic, TopicFacts, TrainingTopic, WalkingTopic, WeightTopic } from "./analysis/topics";
+import { isUrgent, type SignNow } from "./analysis/vitals";
 import { dayLong, dayShort, ingredientLabel, ingredientList, num, percent, signed } from "./labels";
 import type { DogData } from "./useDogData";
+import { adviceText, signName, signValue } from "./vitals";
 
 const t = i18n.t.bind(i18n);
 
@@ -41,6 +43,11 @@ export function topicText(topic: TopicFacts, dogName: string): TopicText {
       return walkingText(topic);
     case "training":
       return trainingText(topic);
+    case "breathing":
+    case "pulse":
+      return rateText(topic, dogName);
+    case "signs":
+      return signsText(topic);
   }
 }
 
@@ -59,6 +66,11 @@ export function topicValue(kind: TopicFacts["kind"], v: number): string {
       return t("topics.walking.perDay", { minutes: num(v) });
     case "training":
       return t("topics.training.share", { share: percent(v) });
+    case "breathing":
+    case "pulse":
+      return t("topics.rate.perMin", { value: num(v) });
+    case "signs":
+      return "";
   }
 }
 
@@ -213,6 +225,47 @@ function trainingText({ name, tries, recent, before, lastDay }: TrainingTopic): 
     words: before ? t("topics.training.was", before) : t("topics.training.tries", { count: tries }),
     verdict: recent.n ? t("topics.training.firstCue", { first: recent.first, count: recent.n }) : t("topics.training.none"),
     basis: lastDay ? stop(t("topics.training.basis", { count: recent.n, date: dayLong(lastDay) })) : "",
+  };
+}
+
+function rateText({ kind, status, latest, off, limits, before, after, rate }: RateTopic, name: string): TopicText {
+  const date = latest && dayShort(latest.day);
+  return {
+    name: t(`topics.${kind}.name`),
+    value: latest ? num(latest.value) : "–",
+    unit: t(`topics.${kind}.unit`),
+    words: !latest ? t("topics.rate.never") : status === "noData" ? t("topics.rate.lastOn", { date }) : off ? t(off === "high" ? "topics.rate.above" : "topics.rate.below", { limit: num(limits[off]) }) : t("topics.rate.average", { avg: num(after.avg!) }),
+    verdict: !latest
+      ? t(`topics.${kind}.never`)
+      : status === "noData"
+        ? stop(t(`topics.${kind}.old`, { date }))
+        : off
+          ? t(off === "high" ? `topics.${kind}.high` : "topics.pulse.low", { name, limit: num(limits[off]) })
+          : status === "watch"
+            ? t("topics.breathing.rising")
+            : t(`topics.${kind}.ok`),
+    basis: [
+      latest && after.avg !== null && t(rate !== null ? "topics.rate.basisBefore" : "topics.rate.basis", { avg: num(after.avg), count: after.n, before: num(before.avg ?? 0) }),
+      t(kind === "breathing" ? "topics.breathing.usual" : "topics.pulse.usual", { low: num(limits.low), high: num(limits.high) }),
+    ]
+      .filter(Boolean)
+      .join(" "),
+  };
+}
+
+/** A sign that stands out, on its own: with an older one the reader has to learn what was seen, and when. */
+const foundText = (s: SignNow) => [s.stale && stop(t("vitals.seenOn", { sign: signName(s.sign), value: signValue(s.sign, s.value), date: dayShort(s.day) })), adviceText(s)].filter(Boolean).join(" ");
+
+function signsText({ signs, found }: SignsTopic): TopicText {
+  const days = signs.map((s) => s.day).sort();
+  return {
+    name: t("topics.signs.name"),
+    value: signs.length ? `${signs.length - found.length}/${signs.length}` : "–",
+    unit: t("topics.signs.unit"),
+    words: signs.length ? t("topics.rate.lastOn", { date: dayShort(days.at(-1)!) }) : t("topics.rate.never"),
+    // Everything urgent, else the first thing: the rest is in the list below.
+    verdict: found.length ? found.filter((s, i) => i === 0 || isUrgent(s)).map(foundText).join(" ") : t(signs.length ? "topics.signs.ok" : "topics.signs.none"),
+    basis: signs.length ? stop(t("topics.signs.basis", { date: dayLong(days.at(-1)!) })) : "",
   };
 }
 

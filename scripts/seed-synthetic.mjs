@@ -168,6 +168,16 @@ for (let ago = DAYS; ago >= 0; ago--) {
     const kg = ago > TRIAL ? 21.8 + Math.sin(ago / 30) * 0.3 : 20.4 + (ago / TRIAL) * 1.4;
     log(nori, "weight", at(ago, 8), { weightKg: Math.round((kg + random() * 0.15) * 10) / 10 });
   }
+  // Counted twice a week for the last months, with a full check every other week; older versions don't know them
+  if (!basic && ago < 150 && ago % 4 === 2) {
+    log(nori, "vitals", at(ago, 22), {
+      vitals: {
+        breathing: 17 + Math.floor(random() * 5),
+        ...(ago % 8 === 2 ? { pulse: 78 + Math.floor(random() * 16) } : {}),
+        ...(ago % 12 === 2 ? { gums: "pink", refill: "fast", skin: "fast", energy: chance(0.15) ? "low" : "normal", thirst: ago === 2 ? "more" : "normal", body: ago > TRIAL ? 7 : 6 } : {}),
+      },
+    });
+  }
   if (ago <= 230 && ago >= 120) log(nori, "medication", at(ago, 8, 30), { medicationId: itchMed, amount: "1 tablet" });
   if (ago <= 205 && ago > 195) log(nori, "medication", at(ago, 8, 35), { medicationId: antibiotic, amount: "250 mg" });
   if (ago <= 45) log(nori, "medication", at(ago, 8, 40), { medicationId: probiotic, amount: "1 sachet" });

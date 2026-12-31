@@ -30,6 +30,9 @@ describe("topics of a dog without data", () => {
       ["weight", "noData", null],
       ["food", "noData", null],
       ["walking", "noData", null],
+      ["breathing", "noData", null],
+      ["pulse", "noData", null],
+      ["signs", "noData", null],
       ["training", "noData", null],
     ]);
     expect(overall(list)).toBe("noData");
